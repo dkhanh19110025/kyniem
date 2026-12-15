@@ -1,0 +1,10 @@
+{
+  "name": "Kỷ Niệm — Nhật Ký Ảnh Hành Trình",
+  "short_name": "Kỷ Niệm",
+  "description": "Lưu giữ những chuyến đi, bức ảnh đẹp và bản đồ hành trình cá nhân.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#FAF7F2",
+  "orientation": "portrait"
+}

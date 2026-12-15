@@ -1,0 +1,563 @@
+"use client";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import type { User } from "@supabase/supabase-js";
+import { Album, PhotoExif, PhotoItem } from "@/types/memory";
+import { supabase } from "@/lib/supabase";
+
+export interface UploadPhotoDraft {
+  blob: Blob;
+  caption?: string;
+  exif: PhotoExif;
+  width?: number;
+  height?: number;
+}
+
+export interface CreateAlbumInput {
+  title: string;
+  locationName: string;
+  latitude: number;
+  longitude: number;
+  tripDate: string;
+  note: string;
+  tags: string[];
+}
+
+interface AlbumRow {
+  id: string;
+  user_id: string;
+  title: string;
+  location_name: string;
+  latitude: number;
+  longitude: number;
+  trip_date: string;
+  note: string;
+  tags: string[];
+  cover_photo_id: string | null;
+  created_at: string;
+}
+
+interface PhotoRow {
+  id: string;
+  user_id: string;
+  album_id: string;
+  storage_path: string;
+  caption: string | null;
+  tags: string[];
+  taken_at: string | null;
+  camera: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  focal_length: string | null;
+  aperture: string | null;
+  iso: number | null;
+  width: number | null;
+  height: number | null;
+  created_at: string;
+}
+
+interface MemoryContextValue {
+  user: User | null;
+  authChecked: boolean;
+  albums: Album[];
+  photos: PhotoItem[];
+  isLoaded: boolean;
+  allTags: { tag: string; count: number }[];
+  getAlbumPhotos: (albumId: string) => PhotoItem[];
+  getAlbumCover: (album: Album) => string | undefined;
+  createAlbumWithFiles: (
+    input: CreateAlbumInput,
+    drafts: UploadPhotoDraft[],
+    onProgress?: (done: number, total: number) => void
+  ) => Promise<string>;
+  uploadPhotosToAlbum: (
+    albumId: string,
+    drafts: UploadPhotoDraft[],
+    tags: string[],
+    onProgress?: (done: number, total: number) => void
+  ) => Promise<void>;
+  deletePhoto: (photoId: string) => Promise<void>;
+  deleteAlbum: (albumId: string) => Promise<void>;
+  setAlbumCover: (albumId: string, photoId: string) => Promise<void>;
+  updateAlbumNote: (albumId: string, note: string) => Promise<void>;
+  refreshMemories: () => Promise<void>;
+  signOut: () => Promise<void>;
+}
+
+const MemoryContext = createContext<MemoryContextValue | null>(null);
+
+function mapAlbumRow(row: AlbumRow): Album {
+  return {
+    id: row.id,
+    title: row.title,
+    locationName: row.location_name,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    tripDate: row.trip_date,
+    note: row.note || "",
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    coverPhotoId: row.cover_photo_id || undefined,
+    createdAt: row.created_at,
+  };
+}
+
+function mapPhotoRow(row: PhotoRow, signedUrl: string): PhotoItem {
+  return {
+    id: row.id,
+    albumId: row.album_id,
+    url: signedUrl,
+    storagePath: row.storage_path,
+    caption: row.caption || undefined,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    exif: {
+      takenAt: row.taken_at || undefined,
+      camera: row.camera || undefined,
+      latitude: row.latitude ?? undefined,
+      longitude: row.longitude ?? undefined,
+      focalLength: row.focal_length || undefined,
+      aperture: row.aperture || undefined,
+      iso: row.iso ?? undefined,
+    },
+    width: row.width ?? undefined,
+    height: row.height ?? undefined,
+    createdAt: row.created_at,
+  };
+}
+
+export function MemoryProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  // Listen to Supabase Auth state
+  useEffect(() => {
+    let mounted = true;
+    supabase.auth.getUser().then(({ data }) => {
+      if (!mounted) return;
+      setUser(data.user ?? null);
+      setAuthChecked(true);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      setUser(session?.user ?? null);
+      setAuthChecked(true);
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const fetchAllForUser = useCallback(async (activeUser: User) => {
+    setIsLoaded(false);
+    try {
+      const [albumsRes, photosRes] = await Promise.all([
+        supabase
+          .from("albums")
+          .select("*")
+          .eq("user_id", activeUser.id)
+          .order("trip_date", { ascending: false }),
+        supabase
+          .from("photos")
+          .select("*")
+          .eq("user_id", activeUser.id)
+          .order("taken_at", { ascending: true }),
+      ]);
+
+      const albumRows = (albumsRes.data || []) as AlbumRow[];
+      const photoRows = (photosRes.data || []) as PhotoRow[];
+
+      const signedUrlMap = new Map<string, string>();
+      const paths = photoRows.map((p) => p.storage_path).filter(Boolean);
+
+      if (paths.length > 0) {
+        // Batch create signed URLs (valid 24 hours) for private storage bucket
+        const chunkSize = 100;
+        for (let i = 0; i < paths.length; i += chunkSize) {
+          const chunk = paths.slice(i, i + chunkSize);
+          const { data: signedList } = await supabase.storage
+            .from("memories")
+            .createSignedUrls(chunk, 60 * 60 * 24);
+          if (signedList) {
+            for (const entry of signedList) {
+              if (entry.path && entry.signedUrl) {
+                signedUrlMap.set(entry.path, entry.signedUrl);
+              }
+            }
+          }
+        }
+      }
+
+      setAlbums(albumRows.map(mapAlbumRow));
+      setPhotos(
+        photoRows.map((row) =>
+          mapPhotoRow(row, signedUrlMap.get(row.storage_path) || "")
+        )
+      );
+    } finally {
+      setIsLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authChecked) return;
+    if (!user) {
+      setAlbums([]);
+      setPhotos([]);
+      setIsLoaded(true);
+      return;
+    }
+    void fetchAllForUser(user);
+  }, [authChecked, user, fetchAllForUser]);
+
+  const refreshMemories = useCallback(async () => {
+    if (user) {
+      await fetchAllForUser(user);
+    }
+  }, [user, fetchAllForUser]);
+
+  const getAlbumPhotos = useCallback(
+    (albumId: string) => {
+      return photos
+        .filter((p) => p.albumId === albumId)
+        .sort((a, b) => {
+          const timeA = new Date(a.exif.takenAt || a.createdAt).getTime();
+          const timeB = new Date(b.exif.takenAt || b.createdAt).getTime();
+          return timeA - timeB;
+        });
+    },
+    [photos]
+  );
+
+  const getAlbumCover = useCallback(
+    (album: Album) => {
+      if (album.coverPhotoId) {
+        const found = photos.find((p) => p.id === album.coverPhotoId);
+        if (found) return found.url;
+      }
+      const first = photos.find((p) => p.albumId === album.id);
+      return first?.url;
+    },
+    [photos]
+  );
+
+  const allTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const album of albums) {
+      for (const rawTag of album.tags) {
+        const tag = rawTag.trim().toLowerCase().replace(/^#/, "");
+        if (!tag) continue;
+        counts.set(tag, (counts.get(tag) || 0) + 1);
+      }
+    }
+    for (const photo of photos) {
+      for (const rawTag of photo.tags) {
+        const tag = rawTag.trim().toLowerCase().replace(/^#/, "");
+        if (!tag) continue;
+        if (!counts.has(tag)) {
+          counts.set(tag, 1);
+        }
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }, [albums, photos]);
+
+  const uploadDraftsInternal = useCallback(
+    async (
+      activeUser: User,
+      albumId: string,
+      drafts: UploadPhotoDraft[],
+      tags: string[],
+      onProgress?: (done: number, total: number) => void
+    ): Promise<PhotoItem[]> => {
+      const insertedItems: PhotoItem[] = [];
+      let done = 0;
+
+      for (const draft of drafts) {
+        const ext = draft.blob.type === "image/png" ? "png" : "jpg";
+        const fileName = `${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 8)}.${ext}`;
+        const storagePath = `${activeUser.id}/${albumId}/${fileName}`;
+
+        const { error: uploadErr } = await supabase.storage
+          .from("memories")
+          .upload(storagePath, draft.blob, {
+            contentType: draft.blob.type || "image/jpeg",
+            upsert: false,
+          });
+
+        if (uploadErr) {
+          throw new Error(`Không thể tải ảnh lên: ${uploadErr.message}`);
+        }
+
+        const { data: photoRow, error: insertErr } = await supabase
+          .from("photos")
+          .insert({
+            user_id: activeUser.id,
+            album_id: albumId,
+            storage_path: storagePath,
+            caption: draft.caption || null,
+            tags,
+            taken_at: draft.exif.takenAt || null,
+            camera: draft.exif.camera || null,
+            latitude: draft.exif.latitude ?? null,
+            longitude: draft.exif.longitude ?? null,
+            focal_length: draft.exif.focalLength || null,
+            aperture: draft.exif.aperture || null,
+            iso: draft.exif.iso ?? null,
+            width: draft.width ?? null,
+            height: draft.height ?? null,
+          })
+          .select("*")
+          .single();
+
+        if (insertErr || !photoRow) {
+          throw new Error(
+            `Không thể lưu thông tin ảnh: ${insertErr?.message || "Unknown"}`
+          );
+        }
+
+        const { data: signed } = await supabase.storage
+          .from("memories")
+          .createSignedUrl(storagePath, 60 * 60 * 24);
+
+        insertedItems.push(
+          mapPhotoRow(photoRow as PhotoRow, signed?.signedUrl || "")
+        );
+        done += 1;
+        onProgress?.(done, drafts.length);
+      }
+
+      return insertedItems;
+    },
+    []
+  );
+
+  const createAlbumWithFiles = useCallback(
+    async (
+      input: CreateAlbumInput,
+      drafts: UploadPhotoDraft[],
+      onProgress?: (done: number, total: number) => void
+    ): Promise<string> => {
+      if (!user) throw new Error("Bạn cần đăng nhập để lưu kỷ niệm.");
+
+      const { data: createdAlbum, error: albumErr } = await supabase
+        .from("albums")
+        .insert({
+          user_id: user.id,
+          title: input.title,
+          location_name: input.locationName,
+          latitude: input.latitude,
+          longitude: input.longitude,
+          trip_date: input.tripDate,
+          note: input.note,
+          tags: input.tags,
+        })
+        .select("*")
+        .single();
+
+      if (albumErr || !createdAlbum) {
+        throw new Error(
+          `Không thể tạo album: ${albumErr?.message || "Unknown"}`
+        );
+      }
+
+      const albumId = (createdAlbum as AlbumRow).id;
+      const uploadedPhotos = await uploadDraftsInternal(
+        user,
+        albumId,
+        drafts,
+        input.tags,
+        onProgress
+      );
+
+      let coverId: string | undefined;
+      if (uploadedPhotos[0]) {
+        coverId = uploadedPhotos[0].id;
+        await supabase
+          .from("albums")
+          .update({ cover_photo_id: coverId })
+          .eq("id", albumId);
+      }
+
+      const mappedAlbum: Album = {
+        ...mapAlbumRow(createdAlbum as AlbumRow),
+        coverPhotoId: coverId,
+      };
+
+      setAlbums((prev) => [mappedAlbum, ...prev]);
+      setPhotos((prev) => [...uploadedPhotos, ...prev]);
+
+      return albumId;
+    },
+    [user, uploadDraftsInternal]
+  );
+
+  const uploadPhotosToAlbum = useCallback(
+    async (
+      albumId: string,
+      drafts: UploadPhotoDraft[],
+      tags: string[],
+      onProgress?: (done: number, total: number) => void
+    ): Promise<void> => {
+      if (!user) throw new Error("Bạn cần đăng nhập để thêm ảnh.");
+
+      const uploadedPhotos = await uploadDraftsInternal(
+        user,
+        albumId,
+        drafts,
+        tags,
+        onProgress
+      );
+
+      const targetAlbum = albums.find((a) => a.id === albumId);
+      if (targetAlbum) {
+        const mergedTags = Array.from(new Set([...targetAlbum.tags, ...tags]));
+        const nextCoverId =
+          targetAlbum.coverPhotoId || uploadedPhotos[0]?.id || null;
+
+        await supabase
+          .from("albums")
+          .update({ tags: mergedTags, cover_photo_id: nextCoverId })
+          .eq("id", albumId);
+
+        setAlbums((prev) =>
+          prev.map((a) =>
+            a.id === albumId
+              ? {
+                  ...a,
+                  tags: mergedTags,
+                  coverPhotoId: nextCoverId || undefined,
+                }
+              : a
+          )
+        );
+      }
+
+      setPhotos((prev) => [...uploadedPhotos, ...prev]);
+    },
+    [user, albums, uploadDraftsInternal]
+  );
+
+  const deletePhoto = useCallback(
+    async (photoId: string) => {
+      const target = photos.find((p) => p.id === photoId);
+      if (!target) return;
+
+      if (target.storagePath) {
+        await supabase.storage.from("memories").remove([target.storagePath]);
+      }
+      await supabase.from("photos").delete().eq("id", photoId);
+
+      const nextPhotos = photos.filter((p) => p.id !== photoId);
+      setPhotos(nextPhotos);
+
+      const affectedAlbum = albums.find((a) => a.coverPhotoId === photoId);
+      if (affectedAlbum) {
+        const replacement = nextPhotos.find(
+          (p) => p.albumId === affectedAlbum.id
+        );
+        await supabase
+          .from("albums")
+          .update({ cover_photo_id: replacement?.id || null })
+          .eq("id", affectedAlbum.id);
+        setAlbums((prev) =>
+          prev.map((a) =>
+            a.id === affectedAlbum.id
+              ? { ...a, coverPhotoId: replacement?.id }
+              : a
+          )
+        );
+      }
+    },
+    [photos, albums]
+  );
+
+  const deleteAlbum = useCallback(
+    async (albumId: string) => {
+      const albumPhotos = photos.filter((p) => p.albumId === albumId);
+      const storagePaths = albumPhotos
+        .map((p) => p.storagePath)
+        .filter((p): p is string => Boolean(p));
+
+      if (storagePaths.length > 0) {
+        await supabase.storage.from("memories").remove(storagePaths);
+      }
+      await supabase.from("albums").delete().eq("id", albumId);
+
+      setAlbums((prev) => prev.filter((a) => a.id !== albumId));
+      setPhotos((prev) => prev.filter((p) => p.albumId !== albumId));
+    },
+    [photos]
+  );
+
+  const setAlbumCover = useCallback(async (albumId: string, photoId: string) => {
+    await supabase
+      .from("albums")
+      .update({ cover_photo_id: photoId })
+      .eq("id", albumId);
+    setAlbums((prev) =>
+      prev.map((a) => (a.id === albumId ? { ...a, coverPhotoId: photoId } : a))
+    );
+  }, []);
+
+  const updateAlbumNote = useCallback(async (albumId: string, note: string) => {
+    await supabase.from("albums").update({ note }).eq("id", albumId);
+    setAlbums((prev) =>
+      prev.map((a) => (a.id === albumId ? { ...a, note } : a))
+    );
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut();
+  }, []);
+
+  return (
+    <MemoryContext.Provider
+      value={{
+        user,
+        authChecked,
+        albums,
+        photos,
+        isLoaded,
+        allTags,
+        getAlbumPhotos,
+        getAlbumCover,
+        createAlbumWithFiles,
+        uploadPhotosToAlbum,
+        deletePhoto,
+        deleteAlbum,
+        setAlbumCover,
+        updateAlbumNote,
+        refreshMemories,
+        signOut,
+      }}
+    >
+      {children}
+    </MemoryContext.Provider>
+  );
+}
+
+export function useMemories() {
+  const ctx = useContext(MemoryContext);
+  if (!ctx) {
+    throw new Error("useMemories must be used inside MemoryProvider");
+  }
+  return ctx;
+}

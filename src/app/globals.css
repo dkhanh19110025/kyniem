@@ -1,0 +1,192 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --bg-paper: #FAF7F2;
+  --bg-card: #FFFFFF;
+  --bg-subtle: #F2ECE1;
+  --ink-primary: #1F1B18;
+  --ink-secondary: #6B625B;
+  --accent-terracotta: #C86446;
+  --accent-terracotta-dark: #A94F34;
+  --accent-olive: #4E6B5C;
+  --border-warm: #E8E0D4;
+}
+
+@theme inline {
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Lora", ui-serif, Georgia, serif;
+}
+
+html,
+body {
+  background-color: var(--bg-paper);
+  color: var(--ink-primary);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* Hide scrollbars cleanly for horizontal tag pills */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* iOS safe area helpers */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Leaflet map refinements */
+.leaflet-container {
+  font-family: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif !important;
+  background: #EDE8DF !important;
+  z-index: 1;
+}
+
+.custom-photo-pin {
+  background: transparent;
+  border: none;
+}
+
+.pin-bubble {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -100%);
+  transition: transform 0.18s ease;
+  cursor: pointer;
+}
+
+.pin-bubble:hover,
+.pin-bubble.is-active {
+  transform: translate(-50%, -106%) scale(1.08);
+  z-index: 999;
+}
+
+.pin-photo-ring {
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 6px 18px rgba(31, 27, 24, 0.25);
+  overflow: hidden;
+  background: #E8E0D4;
+  position: relative;
+}
+
+.pin-bubble.is-active .pin-photo-ring {
+  border-color: #C86446;
+  box-shadow: 0 8px 24px rgba(200, 100, 70, 0.4);
+}
+
+.pin-photo-ring img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pin-count-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  background: #C86446;
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #FFFFFF;
+}
+
+.pin-label {
+  margin-top: 3px;
+  background: rgba(31, 27, 24, 0.88);
+  color: #FAF7F2;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  white-space: nowrap;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.pin-bubble.is-active .pin-label {
+  background: #C86446;
+}
+
+/* Smooth GPU-accelerated motion primitives */
+@keyframes viewEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modalSheetUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes lightboxZoomIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes fadeInBackdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-view-enter {
+  animation: viewEnter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-sheet-up {
+  animation: modalSheetUp 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-lightbox-zoom {
+  animation: lightboxZoomIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-backdrop {
+  animation: fadeInBackdrop 240ms ease both;
+}
+
