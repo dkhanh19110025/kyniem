@@ -16,6 +16,16 @@ export function AuthScreen() {
   const [pin, setPin] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isInAppBrowser, setIsInAppBrowser] = useState(false);
+
+  useEffect(() => {
+    if (typeof navigator !== "undefined") {
+      const ua = navigator.userAgent || "";
+      if (/Zalo|FBAN|FBAV|Instagram|Line|TikTok/i.test(ua)) {
+        setIsInAppBrowser(true);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -190,6 +200,12 @@ export function AuthScreen() {
             />
             <ScanFace className="relative w-12 h-12 text-[#C86446] stroke-[1.6]" />
           </div>
+
+          {isInAppBrowser && (
+            <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2.5 text-left leading-relaxed">
+              Bạn đang mở link bên trong ứng dụng chat (Zalo/Messenger) nên iPhone sẽ chặn quét Face ID. Hãy bấm nút <strong>⋯</strong> chọn <strong>Mở bằng Safari</strong> nhé!
+            </div>
+          )}
 
           {checkingStatus ? (
             <div className="py-4 flex flex-col items-center gap-2 text-xs text-[#6B625B]">

@@ -44,10 +44,17 @@ body {
 }
 
 /* Leaflet map refinements */
+/* Leaflet map refinements (fix iOS Safari whitewashed tiles caused by plus-lighter blend mode) */
 .leaflet-container {
   font-family: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif !important;
-  background: #EDE8DF !important;
+  background: #E5E0D5 !important;
   z-index: 1;
+}
+
+.leaflet-container img.leaflet-tile {
+  mix-blend-mode: normal !important;
+  max-width: none !important;
+  max-height: none !important;
 }
 
 .custom-photo-pin {

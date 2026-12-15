@@ -53,6 +53,8 @@ export function TravelMapView({
   // Initialize Leaflet map once
   useEffect(() => {
     let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
     async function initMap() {
       if (!mapContainerRef.current || mapRef.current) return;
@@ -67,7 +69,7 @@ export function TravelMapView({
         zoomControl: false,
       });
 
-      leaflet
+      const cartoLayer = leaflet
         .tileLayer(
           "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
           {
@@ -78,6 +80,20 @@ export function TravelMapView({
         )
         .addTo(map);
 
+      // Automatic fallback to standard OpenStreetMap if carrier blocks Carto CDN
+      let switchedToFallback = false;
+      cartoLayer.on("tileerror", () => {
+        if (switchedToFallback) return;
+        switchedToFallback = true;
+        map.removeLayer(cartoLayer);
+        leaflet
+          .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: "&copy; OpenStreetMap contributors",
+            maxZoom: 19,
+          })
+          .addTo(map);
+      });
+
       leaflet.control.zoom({ position: "bottomright" }).addTo(map);
 
       const layerGroup = leaflet.layerGroup().addTo(map);
@@ -87,12 +103,23 @@ export function TravelMapView({
       map.on("click", () => {
         setSelectedAlbumId(null);
       });
+
+      // Ensure tiles fill container after CSS entrance animation & mobile viewport resize
+      resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      resizeObserver.observe(mapContainerRef.current);
+      settleTimer = setTimeout(() => {
+        map.invalidateSize();
+      }, 460);
     }
 
     void initMap();
 
     return () => {
       cancelled = true;
+      if (resizeObserver) resizeObserver.disconnect();
+      if (settleTimer) clearTimeout(settleTimer);
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;

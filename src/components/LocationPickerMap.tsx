@@ -20,6 +20,8 @@ export function LocationPickerMap({
 
   useEffect(() => {
     let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
     async function init() {
       if (!containerRef.current || mapRef.current) return;
@@ -32,7 +34,7 @@ export function LocationPickerMap({
         zoomControl: true,
       });
 
-      leaflet
+      const cartoLayer = leaflet
         .tileLayer(
           "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
           {
@@ -41,6 +43,18 @@ export function LocationPickerMap({
           }
         )
         .addTo(map);
+
+      let switchedToFallback = false;
+      cartoLayer.on("tileerror", () => {
+        if (switchedToFallback) return;
+        switchedToFallback = true;
+        map.removeLayer(cartoLayer);
+        leaflet
+          .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: "&copy; OpenStreetMap",
+          })
+          .addTo(map);
+      });
 
       const marker = leaflet
         .circleMarker([latitude, longitude], {
@@ -61,12 +75,22 @@ export function LocationPickerMap({
 
       mapRef.current = map;
       markerRef.current = marker;
+
+      resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      resizeObserver.observe(containerRef.current);
+      settleTimer = setTimeout(() => {
+        map.invalidateSize();
+      }, 420);
     }
 
     void init();
 
     return () => {
       cancelled = true;
+      if (resizeObserver) resizeObserver.disconnect();
+      if (settleTimer) clearTimeout(settleTimer);
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
