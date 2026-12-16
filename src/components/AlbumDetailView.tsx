@@ -15,6 +15,7 @@ import {
 import { useMemories } from "@/context/MemoryContext";
 import { formatVietnameseDate } from "@/lib/exif";
 import { PhotoLightbox } from "./PhotoLightbox";
+import { EditAlbumModal } from "./EditAlbumModal";
 
 interface AlbumDetailViewProps {
   albumId: string;
@@ -37,6 +38,8 @@ export function AlbumDetailView({
     deletePhoto,
     deleteAlbum,
     updateAlbumNote,
+    updateAlbum,
+    updatePhotoCaption,
   } = useMemories();
 
   const album = albums.find((a) => a.id === albumId);
@@ -44,6 +47,8 @@ export function AlbumDetailView({
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState(album?.note || "");
+  const [editingAlbum, setEditingAlbum] = useState(false);
+  const [deletingAlbum, setDeletingAlbum] = useState(false);
 
   if (!album) {
     return (
@@ -62,19 +67,37 @@ export function AlbumDetailView({
 
   const coverUrl = getAlbumCover(album);
 
-  const handleSaveNote = () => {
-    updateAlbumNote(album.id, noteDraft.trim());
-    setEditingNote(false);
+  const handleSaveNote = async () => {
+    try {
+      await updateAlbumNote(album.id, noteDraft.trim());
+      setEditingNote(false);
+    } catch (err) {
+      window.alert(
+        err instanceof Error ? err.message : "Không thể lưu ghi chú."
+      );
+    }
   };
 
-  const handleDeleteAlbum = () => {
+  const handleDeleteAlbum = async () => {
+    if (deletingAlbum) return;
     if (
       window.confirm(
-        `Bạn có chắc muốn xóa album "${album.title}" và toàn bộ ${albumPhotos.length} ảnh trong đó?`
+        `Bạn có chắc muốn xóa vĩnh viễn album "${album.title}" và toàn bộ ${albumPhotos.length} ảnh khỏi database?`
       )
     ) {
-      deleteAlbum(album.id);
-      onBack();
+      setDeletingAlbum(true);
+      try {
+        await deleteAlbum(album.id);
+        onBack();
+      } catch (err) {
+        window.alert(
+          err instanceof Error
+            ? err.message
+            : "Không thể xóa album khỏi database."
+        );
+      } finally {
+        setDeletingAlbum(false);
+      }
     }
   };
 
@@ -105,6 +128,15 @@ export function AlbumDetailView({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                onClick={() => setEditingAlbum(true)}
+                className="inline-flex items-center gap-1.5 bg-black/40 hover:bg-black/60 backdrop-blur-md text-white text-xs font-semibold px-3.5 py-2 rounded-full transition-colors cursor-pointer"
+                title="Sửa thông tin chuyến đi"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sửa chuyến đi</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => onJumpToMap(album.id)}
                 className="inline-flex items-center gap-1.5 bg-white/90 hover:bg-white text-[#1F1B18] text-xs font-semibold px-3.5 py-2 rounded-full transition-colors cursor-pointer"
               >
@@ -113,8 +145,9 @@ export function AlbumDetailView({
               </button>
               <button
                 type="button"
-                onClick={handleDeleteAlbum}
-                className="p-2 rounded-full bg-black/40 hover:bg-red-600 text-white transition-colors cursor-pointer"
+                disabled={deletingAlbum}
+                onClick={() => void handleDeleteAlbum()}
+                className="p-2 rounded-full bg-black/40 hover:bg-red-600 disabled:opacity-50 text-white transition-colors cursor-pointer"
                 title="Xóa album"
               >
                 <Trash2 className="w-4 h-4" />
@@ -296,7 +329,16 @@ export function AlbumDetailView({
           onClose={() => setLightboxIndex(null)}
           onNavigate={setLightboxIndex}
           onSetCover={(photoId) => setAlbumCover(album.id, photoId)}
+          onUpdateCaption={updatePhotoCaption}
           onDelete={deletePhoto}
+        />
+      )}
+
+      {editingAlbum && (
+        <EditAlbumModal
+          album={album}
+          onClose={() => setEditingAlbum(false)}
+          onSave={(input) => updateAlbum(album.id, input)}
         />
       )}
     </div>

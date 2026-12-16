@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import {
   Calendar,
   Camera,
+  Compass,
   LayoutGrid,
   MapPin,
   Orbit,
@@ -35,26 +36,96 @@ export function HomeView({
   const [randomOffset, setRandomOffset] = useState(0);
   const [viewMode, setViewMode] = useState<"wheel" | "grid">("wheel");
 
-  // "Ngày này năm xưa" ưu tiên album trùng ngày/tháng với hôm nay, nếu không thì random
+  // Thống kê hành trình tổng quan
+  const journeyStats = useMemo(() => {
+    const uniqueLocations = new Set(
+      albums
+        .map((a) => a.locationName.trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    const years = new Set<number>();
+    for (const a of albums) {
+      const y = new Date(a.tripDate).getFullYear();
+      if (!Number.isNaN(y) && y > 1970) years.add(y);
+    }
+    for (const p of photos) {
+      const y = new Date(p.exif.takenAt || p.createdAt).getFullYear();
+      if (!Number.isNaN(y) && y > 1970) years.add(y);
+    }
+
+    const sortedYears = Array.from(years).sort((a, b) => a - b);
+    let yearLabel = "Mới bắt đầu";
+    if (sortedYears.length === 1) {
+      yearLabel = `Năm ${sortedYears[0]}`;
+    } else if (sortedYears.length > 1) {
+      yearLabel = `${sortedYears[0]} – ${sortedYears[sortedYears.length - 1]}`;
+    }
+
+    return {
+      tripsCount: albums.length,
+      locationsCount: uniqueLocations.size,
+      photosCount: photos.length,
+      yearsCount: sortedYears.length,
+      yearLabel,
+    };
+  }, [albums, photos]);
+
+  // "Ngày này năm xưa": ưu tiên album (hoặc ảnh) trùng ngày/tháng với hôm nay từ các năm trước
   const featuredMemory = useMemo(() => {
     if (albums.length === 0) return null;
     const today = new Date();
+    const todayYear = today.getFullYear();
     const todayMonth = today.getMonth();
     const todayDate = today.getDate();
 
-    const onThisDay = albums.find((a) => {
+    const onThisDayMatches: { album: Album; yearsAgo: number }[] = [];
+
+    for (const a of albums) {
       const d = new Date(a.tripDate);
-      return (
+      if (
         !Number.isNaN(d.getTime()) &&
         d.getMonth() === todayMonth &&
         d.getDate() === todayDate
-      );
-    });
+      ) {
+        const diff = todayYear - d.getFullYear();
+        if (diff >= 1) {
+          onThisDayMatches.push({ album: a, yearsAgo: diff });
+        }
+      }
+    }
 
-    if (onThisDay && randomOffset === 0) {
+    // Nếu không có album nào trùng tripDate, kiểm tra thêm ảnh chụp đúng ngày này các năm trước
+    if (onThisDayMatches.length === 0) {
+      const matchedAlbumIds = new Set<string>();
+      for (const p of photos) {
+        if (!p.exif.takenAt || matchedAlbumIds.has(p.albumId)) continue;
+        const d = new Date(p.exif.takenAt);
+        if (
+          !Number.isNaN(d.getTime()) &&
+          d.getMonth() === todayMonth &&
+          d.getDate() === todayDate
+        ) {
+          const diff = todayYear - d.getFullYear();
+          if (diff >= 1) {
+            const album = albums.find((a) => a.id === p.albumId);
+            if (album) {
+              matchedAlbumIds.add(album.id);
+              onThisDayMatches.push({ album, yearsAgo: diff });
+            }
+          }
+        }
+      }
+    }
+
+    onThisDayMatches.sort((a, b) => a.yearsAgo - b.yearsAgo);
+
+    if (onThisDayMatches.length > 0 && randomOffset < onThisDayMatches.length) {
+      const match = onThisDayMatches[randomOffset];
       return {
-        album: onThisDay,
+        album: match.album,
         isOnThisDay: true,
+        yearsAgo: match.yearsAgo,
       };
     }
 
@@ -62,8 +133,9 @@ export function HomeView({
     return {
       album: albums[index],
       isOnThisDay: false,
+      yearsAgo: 0,
     };
-  }, [albums, randomOffset]);
+  }, [albums, photos, randomOffset]);
 
   const filteredAlbums = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -118,11 +190,74 @@ export function HomeView({
         </div>
       </header>
 
+      {/* Thẻ thống kê hành trình */}
+      {albums.length > 0 && (
+        <section
+          aria-label="Thống kê hành trình"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3"
+        >
+          <div className="bg-white border border-[#ECE4D8] rounded-2xl px-3.5 py-3 shadow-[0_3px_14px_rgba(31,27,24,0.03)]">
+            <div className="flex items-center justify-between text-[#8A7F76]">
+              <span className="text-[11px] font-medium">Chuyến đi</span>
+              <Compass className="w-3.5 h-3.5 text-[#C86446]" />
+            </div>
+            <p className="font-serif text-xl sm:text-2xl font-semibold text-[#1F1B18] mt-1 leading-none">
+              {journeyStats.tripsCount}
+            </p>
+            <p className="text-[10px] text-[#8A7F76] mt-1">album đã lưu</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onJumpToMap()}
+            className="text-left bg-white hover:border-[#C86446]/50 border border-[#ECE4D8] rounded-2xl px-3.5 py-3 shadow-[0_3px_14px_rgba(31,27,24,0.03)] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-[#8A7F76]">
+              <span className="text-[11px] font-medium">Địa điểm</span>
+              <MapPin className="w-3.5 h-3.5 text-[#4E6B5C]" />
+            </div>
+            <p className="font-serif text-xl sm:text-2xl font-semibold text-[#1F1B18] mt-1 leading-none">
+              {journeyStats.locationsCount}
+            </p>
+            <p className="text-[10px] text-[#4E6B5C] mt-1 font-medium">
+              Xem trên bản đồ →
+            </p>
+          </button>
+
+          <div className="bg-white border border-[#ECE4D8] rounded-2xl px-3.5 py-3 shadow-[0_3px_14px_rgba(31,27,24,0.03)]">
+            <div className="flex items-center justify-between text-[#8A7F76]">
+              <span className="text-[11px] font-medium">Khoảnh khắc</span>
+              <Camera className="w-3.5 h-3.5 text-[#C86446]" />
+            </div>
+            <p className="font-serif text-xl sm:text-2xl font-semibold text-[#1F1B18] mt-1 leading-none">
+              {journeyStats.photosCount}
+            </p>
+            <p className="text-[10px] text-[#8A7F76] mt-1">bức ảnh kỷ niệm</p>
+          </div>
+
+          <div className="bg-white border border-[#ECE4D8] rounded-2xl px-3.5 py-3 shadow-[0_3px_14px_rgba(31,27,24,0.03)]">
+            <div className="flex items-center justify-between text-[#8A7F76]">
+              <span className="text-[11px] font-medium">Hành trình</span>
+              <Calendar className="w-3.5 h-3.5 text-[#C86446]" />
+            </div>
+            <p className="font-serif text-lg sm:text-xl font-semibold text-[#1F1B18] mt-1 leading-tight truncate">
+              {journeyStats.yearLabel}
+            </p>
+            <p className="text-[10px] text-[#8A7F76] mt-1">
+              {journeyStats.yearsCount > 0
+                ? `${journeyStats.yearsCount} năm ghi dấu`
+                : "Chưa có dữ liệu"}
+            </p>
+          </div>
+        </section>
+      )}
+
       {/* Card "Ngày này năm xưa / Kỷ niệm ngẫu nhiên" */}
       {featuredMemory && (
         <FeaturedMemoryCard
           album={featuredMemory.album}
           isOnThisDay={featuredMemory.isOnThisDay}
+          yearsAgo={featuredMemory.yearsAgo}
           coverUrl={getAlbumCover(featuredMemory.album)}
           photoCount={getAlbumPhotos(featuredMemory.album.id).length}
           onOpen={() => onOpenAlbum(featuredMemory.album.id)}
@@ -369,6 +504,7 @@ export function HomeView({
 function FeaturedMemoryCard({
   album,
   isOnThisDay,
+  yearsAgo,
   coverUrl,
   photoCount,
   onOpen,
@@ -376,11 +512,18 @@ function FeaturedMemoryCard({
 }: {
   album: Album;
   isOnThisDay: boolean;
+  yearsAgo: number;
   coverUrl?: string;
   photoCount: number;
   onOpen: () => void;
   onShuffle: () => void;
 }) {
+  const badgeText = isOnThisDay
+    ? yearsAgo === 1
+      ? "Ngày này năm ngoái"
+      : `Ngày này ${yearsAgo} năm trước`
+    : "Gợi ý kỷ niệm cũ";
+
   return (
     <div
       onClick={onOpen}
@@ -397,9 +540,15 @@ function FeaturedMemoryCard({
 
       <div className="relative z-10 p-5 sm:p-6 h-full min-h-[220px] sm:min-h-[250px] flex flex-col justify-between">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 bg-white/18 backdrop-blur-md border border-white/20 text-white text-xs font-medium px-3 py-1 rounded-full">
+          <span
+            className={`inline-flex items-center gap-1.5 backdrop-blur-md border text-white text-xs font-medium px-3 py-1 rounded-full ${
+              isOnThisDay
+                ? "bg-[#C86446]/85 border-[#FFD2A6]/40 shadow-sm"
+                : "bg-white/18 border-white/20"
+            }`}
+          >
             <Sparkles className="w-3.5 h-3.5 text-[#FFD2A6]" />
-            {isOnThisDay ? "Ngày này năm xưa" : "Gợi ý kỷ niệm cũ"}
+            {badgeText}
           </span>
 
           <button

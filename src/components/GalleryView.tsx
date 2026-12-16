@@ -8,7 +8,8 @@ import { PhotoItem } from "@/types/memory";
 import { PhotoLightbox } from "./PhotoLightbox";
 
 export function GalleryView() {
-  const { photos, albums, allTags, deletePhoto } = useMemories();
+  const { photos, albums, allTags, deletePhoto, updatePhotoCaption } =
+    useMemories();
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
@@ -157,6 +158,7 @@ export function GalleryView() {
           }
           onClose={() => setLightboxIndex(null)}
           onNavigate={setLightboxIndex}
+          onUpdateCaption={updatePhotoCaption}
           onDelete={deletePhoto}
         />
       )}

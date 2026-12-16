@@ -30,6 +30,8 @@ export interface CreateAlbumInput {
   tags: string[];
 }
 
+export type UpdateAlbumInput = CreateAlbumInput;
+
 interface AlbumRow {
   id: string;
   user_id: string;
@@ -87,6 +89,8 @@ interface MemoryContextValue {
   deleteAlbum: (albumId: string) => Promise<void>;
   setAlbumCover: (albumId: string, photoId: string) => Promise<void>;
   updateAlbumNote: (albumId: string, note: string) => Promise<void>;
+  updateAlbum: (albumId: string, input: UpdateAlbumInput) => Promise<void>;
+  updatePhotoCaption: (photoId: string, caption: string) => Promise<void>;
   refreshMemories: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -457,72 +461,254 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
 
   const deletePhoto = useCallback(
     async (photoId: string) => {
+      if (!user) throw new Error("Bạn cần đăng nhập để xóa ảnh.");
+
       const target = photos.find((p) => p.id === photoId);
-      if (!target) return;
-
-      if (target.storagePath) {
-        await supabase.storage.from("memories").remove([target.storagePath]);
-      }
-      await supabase.from("photos").delete().eq("id", photoId);
-
       const nextPhotos = photos.filter((p) => p.id !== photoId);
-      setPhotos(nextPhotos);
 
+      // 1. Nếu ảnh này đang là ảnh bìa album, đổi cover_photo_id trước để tránh lỗi khóa ngoại
       const affectedAlbum = albums.find((a) => a.coverPhotoId === photoId);
+      let replacementId: string | undefined;
       if (affectedAlbum) {
         const replacement = nextPhotos.find(
           (p) => p.albumId === affectedAlbum.id
         );
-        await supabase
+        replacementId = replacement?.id;
+        const { error: coverErr } = await supabase
           .from("albums")
-          .update({ cover_photo_id: replacement?.id || null })
-          .eq("id", affectedAlbum.id);
+          .update({ cover_photo_id: replacementId || null })
+          .eq("id", affectedAlbum.id)
+          .eq("user_id", user.id);
+
+        if (coverErr) {
+          throw new Error(
+            `Không thể cập nhật ảnh bìa trước khi xóa: ${coverErr.message}`
+          );
+        }
+      }
+
+      // 2. Xóa bản ghi ảnh trong bảng photos của database
+      const { error: dbErr } = await supabase
+        .from("photos")
+        .delete()
+        .eq("id", photoId)
+        .eq("user_id", user.id);
+
+      if (dbErr) {
+        throw new Error(`Không thể xóa ảnh khỏi database: ${dbErr.message}`);
+      }
+
+      // 3. Xóa file ảnh gốc trong Supabase Storage bucket "memories"
+      if (target?.storagePath) {
+        const { error: storageErr } = await supabase.storage
+          .from("memories")
+          .remove([target.storagePath]);
+        if (storageErr) {
+          console.warn("Không thể xóa file trên Storage:", storageErr.message);
+        }
+      }
+
+      // 4. Chỉ cập nhật UI sau khi database đã xóa thành công
+      setPhotos(nextPhotos);
+      if (affectedAlbum) {
         setAlbums((prev) =>
           prev.map((a) =>
             a.id === affectedAlbum.id
-              ? { ...a, coverPhotoId: replacement?.id }
+              ? { ...a, coverPhotoId: replacementId }
               : a
           )
         );
       }
     },
-    [photos, albums]
+    [user, photos, albums]
   );
 
   const deleteAlbum = useCallback(
     async (albumId: string) => {
-      const albumPhotos = photos.filter((p) => p.albumId === albumId);
-      const storagePaths = albumPhotos
+      if (!user) throw new Error("Bạn cần đăng nhập để xóa album.");
+
+      // Lấy toàn bộ storage_path từ DB (đảm bảo không sót ảnh nào)
+      const { data: dbPhotos } = await supabase
+        .from("photos")
+        .select("storage_path")
+        .eq("album_id", albumId)
+        .eq("user_id", user.id);
+
+      const localPaths = photos
+        .filter((p) => p.albumId === albumId)
         .map((p) => p.storagePath)
         .filter((p): p is string => Boolean(p));
 
-      if (storagePaths.length > 0) {
-        await supabase.storage.from("memories").remove(storagePaths);
+      const dbPaths = ((dbPhotos || []) as { storage_path: string | null }[])
+        .map((p) => p.storage_path)
+        .filter((p): p is string => Boolean(p));
+
+      const storagePaths = Array.from(new Set([...localPaths, ...dbPaths]));
+
+      // 1. Gỡ cover_photo_id trước để tránh ràng buộc khóa ngoại vòng
+      await supabase
+        .from("albums")
+        .update({ cover_photo_id: null })
+        .eq("id", albumId)
+        .eq("user_id", user.id);
+
+      // 2. Xóa toàn bộ ảnh của album trong bảng photos
+      const { error: photosErr } = await supabase
+        .from("photos")
+        .delete()
+        .eq("album_id", albumId)
+        .eq("user_id", user.id);
+
+      if (photosErr) {
+        throw new Error(
+          `Không thể xóa các ảnh của album khỏi database: ${photosErr.message}`
+        );
       }
-      await supabase.from("albums").delete().eq("id", albumId);
+
+      // 3. Xóa album khỏi bảng albums
+      const { error: albumErr } = await supabase
+        .from("albums")
+        .delete()
+        .eq("id", albumId)
+        .eq("user_id", user.id);
+
+      if (albumErr) {
+        throw new Error(`Không thể xóa album khỏi database: ${albumErr.message}`);
+      }
+
+      // 4. Xóa toàn bộ file trên Storage
+      if (storagePaths.length > 0) {
+        const chunkSize = 100;
+        for (let i = 0; i < storagePaths.length; i += chunkSize) {
+          const chunk = storagePaths.slice(i, i + chunkSize);
+          const { error: storageErr } = await supabase.storage
+            .from("memories")
+            .remove(chunk);
+          if (storageErr) {
+            console.warn(
+              "Không thể xóa một số file trên Storage:",
+              storageErr.message
+            );
+          }
+        }
+      }
 
       setAlbums((prev) => prev.filter((a) => a.id !== albumId));
       setPhotos((prev) => prev.filter((p) => p.albumId !== albumId));
     },
-    [photos]
+    [user, photos]
   );
 
-  const setAlbumCover = useCallback(async (albumId: string, photoId: string) => {
-    await supabase
-      .from("albums")
-      .update({ cover_photo_id: photoId })
-      .eq("id", albumId);
-    setAlbums((prev) =>
-      prev.map((a) => (a.id === albumId ? { ...a, coverPhotoId: photoId } : a))
-    );
-  }, []);
+  const setAlbumCover = useCallback(
+    async (albumId: string, photoId: string) => {
+      if (!user) return;
+      const { error } = await supabase
+        .from("albums")
+        .update({ cover_photo_id: photoId })
+        .eq("id", albumId)
+        .eq("user_id", user.id);
+      if (error) {
+        throw new Error(`Không thể đổi ảnh bìa: ${error.message}`);
+      }
+      setAlbums((prev) =>
+        prev.map((a) =>
+          a.id === albumId ? { ...a, coverPhotoId: photoId } : a
+        )
+      );
+    },
+    [user]
+  );
 
-  const updateAlbumNote = useCallback(async (albumId: string, note: string) => {
-    await supabase.from("albums").update({ note }).eq("id", albumId);
-    setAlbums((prev) =>
-      prev.map((a) => (a.id === albumId ? { ...a, note } : a))
-    );
-  }, []);
+  const updateAlbumNote = useCallback(
+    async (albumId: string, note: string) => {
+      if (!user) return;
+      const { error } = await supabase
+        .from("albums")
+        .update({ note })
+        .eq("id", albumId)
+        .eq("user_id", user.id);
+      if (error) {
+        throw new Error(`Không thể lưu ghi chú: ${error.message}`);
+      }
+      setAlbums((prev) =>
+        prev.map((a) => (a.id === albumId ? { ...a, note } : a))
+      );
+    },
+    [user]
+  );
+
+  const updateAlbum = useCallback(
+    async (albumId: string, input: UpdateAlbumInput) => {
+      if (!user) throw new Error("Bạn cần đăng nhập để sửa chuyến đi.");
+      const normalizedTags = Array.from(
+        new Set(
+          input.tags
+            .map((t) => t.trim().toLowerCase().replace(/^#/, ""))
+            .filter(Boolean)
+        )
+      );
+
+      const { error } = await supabase
+        .from("albums")
+        .update({
+          title: input.title.trim(),
+          location_name: input.locationName.trim(),
+          latitude: input.latitude,
+          longitude: input.longitude,
+          trip_date: input.tripDate,
+          note: input.note.trim(),
+          tags: normalizedTags,
+        })
+        .eq("id", albumId)
+        .eq("user_id", user.id);
+
+      if (error) {
+        throw new Error(`Không thể cập nhật chuyến đi: ${error.message}`);
+      }
+
+      setAlbums((prev) =>
+        prev.map((a) =>
+          a.id === albumId
+            ? {
+                ...a,
+                title: input.title.trim(),
+                locationName: input.locationName.trim(),
+                latitude: input.latitude,
+                longitude: input.longitude,
+                tripDate: input.tripDate,
+                note: input.note.trim(),
+                tags: normalizedTags,
+              }
+            : a
+        )
+      );
+    },
+    [user]
+  );
+
+  const updatePhotoCaption = useCallback(
+    async (photoId: string, caption: string) => {
+      if (!user) throw new Error("Bạn cần đăng nhập để sửa chú thích ảnh.");
+      const cleanCaption = caption.trim();
+
+      const { error } = await supabase
+        .from("photos")
+        .update({ caption: cleanCaption || null })
+        .eq("id", photoId)
+        .eq("user_id", user.id);
+
+      if (error) {
+        throw new Error(`Không thể cập nhật chú thích ảnh: ${error.message}`);
+      }
+
+      setPhotos((prev) =>
+        prev.map((p) =>
+          p.id === photoId ? { ...p, caption: cleanCaption || undefined } : p
+        )
+      );
+    },
+    [user]
+  );
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
@@ -545,6 +731,8 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
         deleteAlbum,
         setAlbumCover,
         updateAlbumNote,
+        updateAlbum,
+        updatePhotoCaption,
         refreshMemories,
         signOut,
       }}
