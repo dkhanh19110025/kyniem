@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Calendar, Check, MapPin, Tag, X } from "lucide-react";
 import { Album } from "@/types/memory";
 import { UpdateAlbumInput } from "@/context/MemoryContext";
@@ -25,6 +26,7 @@ export function EditAlbumModal({
   onClose,
   onSave,
 }: EditAlbumModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [title, setTitle] = useState(album.title);
   const [locationName, setLocationName] = useState(album.locationName);
   const [latitude, setLatitude] = useState(album.latitude);
@@ -34,6 +36,15 @@ export function EditAlbumModal({
   const [tagsText, setTagsText] = useState(album.tags.join(", "));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,9 +84,11 @@ export function EditAlbumModal({
     }
   };
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[950] bg-[#161210]/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-backdrop"
+      className="fixed inset-0 z-[1150] bg-[#161210]/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-backdrop"
       onClick={onClose}
     >
       <div
@@ -225,6 +238,7 @@ export function EditAlbumModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
