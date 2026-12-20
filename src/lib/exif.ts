@@ -1,8 +1,8 @@
-import exifr from "exifr";
 import { PhotoExif } from "@/types/memory";
 
 export async function extractPhotoExif(file: File): Promise<PhotoExif> {
   try {
+    const { default: exifr } = await import("exifr");
     const data = await exifr.parse(file, {
       gps: true,
       tiff: true,
@@ -23,10 +23,10 @@ export async function extractPhotoExif(file: File): Promise<PhotoExif> {
       rawDate instanceof Date
         ? rawDate.toISOString()
         : typeof rawDate === "string"
-        ? new Date(rawDate).toISOString()
-        : file.lastModified
-        ? new Date(file.lastModified).toISOString()
-        : new Date().toISOString();
+          ? new Date(rawDate).toISOString()
+          : file.lastModified
+            ? new Date(file.lastModified).toISOString()
+            : new Date().toISOString();
 
     const make = typeof data.Make === "string" ? data.Make.trim() : "";
     const model = typeof data.Model === "string" ? data.Model.trim() : "";
@@ -173,6 +173,13 @@ export async function compressImageToBlob(
     };
     img.src = objectUrl;
   });
+}
+
+// A date input describes the local calendar day, even for shots taken before 07:00 in Vietnam.
+export function localDateInput(date = new Date()): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 export function formatVietnameseDate(dateStr?: string): string {

@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef } from "react";
 import type L from "leaflet";
+import { addMapTiles } from "@/lib/mapTiles";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 
 interface LocationPickerMapProps {
   latitude: number;
@@ -14,6 +16,12 @@ export function LocationPickerMap({
   longitude,
   onChange,
 }: LocationPickerMapProps) {
+  const reduced = useReducedMotion();
+  const latest = useRef({ latitude, longitude, onChange });
+  useEffect(() => {
+    latest.current = { latitude, longitude, onChange };
+  }, [latitude, longitude, onChange]);
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.CircleMarker | null>(null);
@@ -21,47 +29,27 @@ export function LocationPickerMap({
   useEffect(() => {
     let cancelled = false;
     let resizeObserver: ResizeObserver | null = null;
-    let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
     async function init() {
       if (!containerRef.current || mapRef.current) return;
       const leaflet = (await import("leaflet")).default;
       if (cancelled || !containerRef.current) return;
 
+      const { latitude, longitude } = latest.current;
       const map = leaflet.map(containerRef.current, {
         center: [latitude, longitude],
         zoom: 7,
         zoomControl: true,
       });
 
-      const cartoLayer = leaflet
-        .tileLayer(
-          "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-          {
-            attribution: "&copy; OpenStreetMap",
-            subdomains: "abcd",
-          }
-        )
-        .addTo(map);
-
-      let switchedToFallback = false;
-      cartoLayer.on("tileerror", () => {
-        if (switchedToFallback) return;
-        switchedToFallback = true;
-        map.removeLayer(cartoLayer);
-        leaflet
-          .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-            attribution: "&copy; OpenStreetMap",
-          })
-          .addTo(map);
-      });
+      addMapTiles(leaflet, map);
 
       const marker = leaflet
         .circleMarker([latitude, longitude], {
           radius: 9,
           color: "#FFFFFF",
           weight: 3,
-          fillColor: "#C86446",
+          fillColor: "var(--color-clay)",
           fillOpacity: 1,
         })
         .addTo(map);
@@ -70,7 +58,7 @@ export function LocationPickerMap({
         const lat = Number(e.latlng.lat.toFixed(5));
         const lng = Number(e.latlng.lng.toFixed(5));
         marker.setLatLng([lat, lng]);
-        onChange(lat, lng);
+        latest.current.onChange(lat, lng);
       });
 
       mapRef.current = map;
@@ -80,9 +68,6 @@ export function LocationPickerMap({
         map.invalidateSize();
       });
       resizeObserver.observe(containerRef.current);
-      settleTimer = setTimeout(() => {
-        map.invalidateSize();
-      }, 420);
     }
 
     void init();
@@ -90,27 +75,29 @@ export function LocationPickerMap({
     return () => {
       cancelled = true;
       if (resizeObserver) resizeObserver.disconnect();
-      if (settleTimer) clearTimeout(settleTimer);
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
         markerRef.current = null;
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (mapRef.current && markerRef.current) {
       markerRef.current.setLatLng([latitude, longitude]);
-      mapRef.current.setView([latitude, longitude], Math.max(mapRef.current.getZoom(), 7), {
-        animate: true,
-      });
+      mapRef.current.setView(
+        [latitude, longitude],
+        Math.max(mapRef.current.getZoom(), 7),
+        {
+          animate: !reduced,
+        }
+      );
     }
-  }, [latitude, longitude]);
+  }, [latitude, longitude, reduced]);
 
   return (
-    <div className="relative h-44 w-full rounded-2xl overflow-hidden border border-[#E8E0D4]">
+    <div className="relative h-44 w-full rounded-2xl overflow-hidden border border-edge">
       <div ref={containerRef} className="w-full h-full" />
       <div className="absolute bottom-2 left-2 z-[400] bg-black/65 text-white text-[10px] px-2.5 py-1 rounded-full pointer-events-none">
         Chạm lên bản đồ để đổi vị trí ghim

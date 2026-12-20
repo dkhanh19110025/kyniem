@@ -6,10 +6,20 @@ import {
   startAuthentication,
   startRegistration,
 } from "@simplewebauthn/browser";
-import { KeyRound, Loader2, Lock, ScanFace, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  KeyRound,
+  Loader2,
+  MapPin,
+  ScanFace,
+  ShieldCheck,
+} from "lucide-react";
+import { JournalMark } from "./JournalMark";
+import styles from "./AuthScreen.module.css";
 import { supabase } from "@/lib/supabase";
 
-export function AuthScreen() {
+export function AuthScreen({ checkingSession }: { checkingSession: boolean }) {
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [enrolled, setEnrolled] = useState(true);
   const [showSetupForm, setShowSetupForm] = useState(false);
@@ -28,26 +38,32 @@ export function AuthScreen() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/passkey/status", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((data: { enrolled?: boolean }) => {
-        if (!active) return;
-        const isEnrolled = Boolean(data.enrolled);
-        setEnrolled(isEnrolled);
-        setShowSetupForm(!isEnrolled);
+    if (checkingSession) return;
+    const controller = new AbortController();
+    fetch("/api/passkey/status", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (typeof data.enrolled !== "boolean") throw new Error();
+        if (controller.signal.aborted) return;
+        setEnrolled(data.enrolled);
+        setShowSetupForm(!data.enrolled);
       })
       .catch(() => {
-        if (!active) return;
-        setEnrolled(true);
+        if (!controller.signal.aborted) {
+          setErrorMsg(
+            "Chưa kiểm tra được trạng thái Face ID. Hãy kiểm tra kết nối rồi thử mở khóa."
+          );
+        }
       })
       .finally(() => {
-        if (active) setCheckingStatus(false);
+        if (!controller.signal.aborted) setCheckingStatus(false);
       });
-    return () => {
-      active = false;
-    };
-  }, []);
+    return () => controller.abort();
+  }, [checkingSession]);
 
   const handleUnlockWithFaceId = async () => {
     setErrorMsg(null);
@@ -81,18 +97,18 @@ export function AuthScreen() {
         throw new Error(verifyJson.error || "Face ID không khớp chủ sở hữu.");
       }
 
-      await supabase.auth.setSession({
+      const { error } = await supabase.auth.setSession({
         access_token: verifyJson.access_token,
         refresh_token: verifyJson.refresh_token,
       });
+      if (error)
+        throw new Error("Không thể mở phiên đăng nhập. Vui lòng thử lại.");
     } catch (err) {
       if (err instanceof Error && err.name === "NotAllowedError") {
-        setErrorMsg("Đã hủy quét Face ID. Chạm lại nút bên dưới để mở khóa.");
+        setErrorMsg("Đã hủy quét Face ID. Chạm lại nút để mở khóa.");
       } else {
         setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : "Không thể mở khóa bằng Face ID."
+          err instanceof Error ? err.message : "Không thể mở khóa bằng Face ID."
         );
       }
     } finally {
@@ -100,8 +116,7 @@ export function AuthScreen() {
     }
   };
 
-  const handleEnrollFaceId = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleEnrollFaceId = async () => {
     setErrorMsg(null);
 
     if (!browserSupportsWebAuthn()) {
@@ -146,10 +161,12 @@ export function AuthScreen() {
         );
       }
 
-      await supabase.auth.setSession({
+      const { error } = await supabase.auth.setSession({
         access_token: verifyJson.access_token,
         refresh_token: verifyJson.refresh_token,
       });
+      if (error)
+        throw new Error("Không thể mở phiên đăng nhập. Vui lòng thử lại.");
     } catch (err) {
       if (err instanceof Error && err.name === "NotAllowedError") {
         setErrorMsg("Đã hủy quét Face ID. Bạn bấm thử lại nhé.");
@@ -161,9 +178,7 @@ export function AuthScreen() {
         setShowSetupForm(false);
       } else {
         setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : "Không thể kích hoạt Face ID."
+          err instanceof Error ? err.message : "Không thể kích hoạt Face ID."
         );
       }
     } finally {
@@ -171,167 +186,123 @@ export function AuthScreen() {
     }
   };
 
+  const checking = checkingSession || checkingStatus;
+  const actionLabel = checking
+    ? "Đang kiểm tra khóa…"
+    : loading
+      ? "Đang xác thực…"
+      : showSetupForm
+        ? "Kích hoạt Face ID"
+        : "Mở khóa bằng Face ID";
+
   return (
-    <div className="min-h-dvh bg-[#FAF7F2] text-[#1F1B18] flex items-center justify-center p-5 pt-safe pb-safe">
-      <div className="w-full max-w-sm space-y-6 animate-view-enter">
-        {/* Brand Header */}
-        <div className="text-center space-y-2.5">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#C86446] text-white font-serif font-bold text-2xl flex items-center justify-center shadow-[0_12px_28px_rgba(200,100,70,0.35)]">
-            K
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C86446]">
-              Nhật ký khóa riêng
-            </p>
-            <h1 className="font-serif text-3xl font-semibold text-[#1F1B18] mt-0.5">
-              Kỷ Niệm Của Tôi
-            </h1>
-          </div>
-        </div>
-
-        {/* Face ID Vault Card */}
-        <div className="bg-white border border-[#ECE4D8] rounded-[32px] p-7 shadow-[0_16px_44px_rgba(31,27,24,0.07)] text-center space-y-6">
-          {/* Animated Face ID Emblem */}
-          <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
-            <div
-              className={`absolute inset-0 rounded-[28px] bg-[#FBF0EC] border border-[#F0D5CB] transition-transform duration-700 ${
-                loading ? "scale-110 animate-pulse" : ""
-              }`}
-            />
-            <ScanFace className="relative w-12 h-12 text-[#C86446] stroke-[1.6]" />
-          </div>
-
-          {isInAppBrowser && (
-            <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2.5 text-left leading-relaxed">
-              Bạn đang mở link bên trong ứng dụng chat (Zalo/Messenger) nên iPhone sẽ chặn quét Face ID. Hãy bấm nút <strong>⋯</strong> chọn <strong>Mở bằng Safari</strong> nhé!
-            </div>
-          )}
-
-          {checkingStatus ? (
-            <div className="py-4 flex flex-col items-center gap-2 text-xs text-[#6B625B]">
-              <Loader2 className="w-5 h-5 text-[#C86446] animate-spin" />
-              <span>Đang kiểm tra khóa Face ID...</span>
-            </div>
-          ) : !showSetupForm ? (
-            <div className="space-y-5">
-              <div className="space-y-1">
-                <h2 className="font-serif text-xl font-semibold text-[#1F1B18]">
-                  Xác thực chủ sở hữu
-                </h2>
-                <p className="text-xs text-[#6B625B] leading-relaxed">
-                  Chạm nút bên dưới để mở khóa nhanh bằng Face ID trên iPhone của bạn.
-                </p>
-              </div>
-
-              {errorMsg && (
-                <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-2xl px-3.5 py-2.5 text-left">
-                  {errorMsg}
-                </div>
-              )}
-
-              <button
-                type="button"
+    <main className={styles.cover}>
+      <div className={styles.landscape}>
+        <img src="/ha-long.webp" alt="" fetchPriority="high" />
+        <span className={styles.location}>
+          <MapPin size={16} /> Vịnh Hạ Long, Việt Nam
+        </span>
+      </div>
+      <section className={styles.page} aria-labelledby="journal-title">
+        <JournalMark className={styles.mark} />
+        <h1 id="journal-title" className="font-serif">
+          Kỷ Niệm
+        </h1>
+        <p className={styles.eyebrow}>Nhật ký hành trình</p>
+        <form
+          className={styles.form}
+          aria-busy={checking || loading}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (checking || loading) return;
+            if (showSetupForm) void handleEnrollFaceId();
+            else void handleUnlockWithFaceId();
+          }}
+        >
+          {showSetupForm ? (
+            <div className="space-y-3 animate-view-enter">
+              <label
+                htmlFor="owner-pin"
+                className="block text-sm text-body leading-relaxed"
+              >
+                Nhập mã xác nhận của chủ nhân để thiết lập Face ID trên thiết bị
+                này.
+              </label>
+              <input
+                id="owner-pin"
+                type="password"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
                 disabled={loading}
-                onClick={() => void handleUnlockWithFaceId()}
-                className="w-full bg-[#1F1B18] hover:bg-[#C86446] disabled:bg-[#B8AFA6] text-white text-sm font-semibold py-3.5 px-5 rounded-full shadow-[0_10px_24px_rgba(31,27,24,0.18)] transition-all active:scale-[0.98] flex items-center justify-center gap-2.5 cursor-pointer"
-              >
-                {loading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <ScanFace className="w-5 h-5" />
-                )}
-                {loading ? "Đang quét Face ID..." : "Mở khóa bằng Face ID"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorMsg(null);
-                  setShowSetupForm(true);
-                }}
-                className="text-[11px] font-medium text-[#8A7F76] hover:text-[#1F1B18] transition-colors cursor-pointer"
-              >
-                Thiết lập Face ID trên thiết bị mới
-              </button>
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                placeholder="Mã xác nhận"
+                className="w-full bg-white/80 border border-line rounded-2xl px-4 py-3 text-center tracking-[0.3em] font-semibold text-base placeholder:tracking-normal placeholder:font-normal placeholder:text-sm focus:outline-none focus:border-clay"
+              />
             </div>
           ) : (
-            <form
-              onSubmit={(e) => void handleEnrollFaceId(e)}
-              className="space-y-4 text-left"
-            >
-              <div className="text-center space-y-1">
-                <h2 className="font-serif text-xl font-semibold text-[#1F1B18]">
-                  Kích hoạt Face ID
-                </h2>
-                <p className="text-xs text-[#6B625B] leading-relaxed">
-                  Nhập mã xác nhận chủ nhân 1 lần duy nhất để gắn Face ID của iPhone này.
-                </p>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-[#5C534C] flex items-center gap-1">
-                  <KeyRound className="w-3.5 h-3.5 text-[#C86446]" />
-                  Mã xác nhận chủ nhân
-                </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  required
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value)}
-                  placeholder="Nhập mã 6 số của bạn"
-                  className="w-full bg-[#FAF7F2] border border-[#E8E0D4] rounded-2xl px-4 py-3 text-center tracking-[0.3em] font-semibold text-base text-[#1F1B18] placeholder:tracking-normal placeholder:font-normal placeholder:text-xs focus:outline-none focus:border-[#C86446]"
-                />
-              </div>
-
-              {errorMsg && (
-                <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-2xl px-3.5 py-2.5">
-                  {errorMsg}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-[#C86446] hover:bg-[#A94F34] disabled:bg-[#D8CFC4] text-white text-sm font-semibold py-3.5 px-5 rounded-full shadow-[0_10px_24px_rgba(200,100,70,0.3)] transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {loading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <ScanFace className="w-5 h-5" />
-                )}
-                {loading ? "Đang gắn Face ID..." : "Quét Face ID & Khóa máy này"}
-              </button>
-
-              {enrolled && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setShowSetupForm(false);
-                  }}
-                  className="w-full text-center text-xs font-medium text-[#6B625B] hover:text-[#1F1B18] pt-1 cursor-pointer"
-                >
-                  ← Quay lại mở khóa Face ID
-                </button>
-              )}
-            </form>
+            <p className="text-body text-sm leading-relaxed text-balance">
+              Mở khóa để xem lại những chuyến đi và những khoảnh khắc đáng nhớ.
+            </p>
           )}
-        </div>
 
-        {/* Footer Security Note */}
-        <div className="flex items-center justify-center gap-4 text-[11px] text-[#7D7269]">
-          <span className="inline-flex items-center gap-1">
-            <Lock className="w-3.5 h-3.5 text-[#C86446]" />
-            Không cho đăng ký ngoài
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#4E6B5C]" />
-            Bảo mật Apple Passkey
-          </span>
-        </div>
-      </div>
-    </div>
+          {isInAppBrowser && (
+            <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3 text-left">
+              Nếu không quét được Face ID, hãy chọn <strong>⋯</strong> rồi{" "}
+              <strong>Mở bằng Safari</strong>.
+            </p>
+          )}
+
+          {errorMsg && (
+            <p
+              role="alert"
+              className="text-xs leading-relaxed text-red-800 bg-red-50 border border-red-200 rounded-xl p-3 text-left"
+            >
+              {errorMsg}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={checking || loading}
+            className={styles.unlock}
+          >
+            {checking || loading ? (
+              <Loader2 className="animate-spin" size={22} />
+            ) : (
+              <ScanFace size={23} />
+            )}
+            <span aria-live="polite">{actionLabel}</span>
+          </button>
+          {(!showSetupForm || enrolled) && (
+            <button
+              type="button"
+              disabled={checking || loading}
+              onClick={() => {
+                setErrorMsg(null);
+                setPin("");
+                setShowSetupForm(!showSetupForm);
+              }}
+              className={styles.secondary}
+            >
+              {showSetupForm ? (
+                <>
+                  <ArrowLeft size={16} /> Quay lại mở khóa
+                </>
+              ) : (
+                <>
+                  <KeyRound size={16} /> Thiết lập trên thiết bị mới{" "}
+                  <ChevronRight size={15} />
+                </>
+              )}
+            </button>
+          )}
+        </form>
+        <p className={styles.security}>
+          <ShieldCheck size={16} /> Bảo mật bằng Passkey
+        </p>
+      </section>
+    </main>
   );
 }

@@ -11,7 +11,7 @@ export async function GET() {
       .select("credential_id", { count: "exact", head: true });
 
     if (error) {
-      return NextResponse.json({ enrolled: false, deviceCount: 0 });
+      throw error;
     }
 
     const deviceCount = count ?? 0;

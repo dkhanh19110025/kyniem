@@ -4,8 +4,8 @@
   "description": "Lưu giữ những chuyến đi, bức ảnh đẹp và bản đồ hành trình cá nhân.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FAF7F2",
-  "theme_color": "#FAF7F2",
+  "background_color": "#FAF8F1",
+  "theme_color": "#FAF8F1",
   "orientation": "portrait",
   "icons": [
     {

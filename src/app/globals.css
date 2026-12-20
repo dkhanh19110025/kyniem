@@ -1,29 +1,84 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
-:root {
-  --bg-paper: #FAF7F2;
-  --bg-card: #FFFFFF;
-  --bg-subtle: #F2ECE1;
-  --ink-primary: #1F1B18;
-  --ink-secondary: #6B625B;
-  --accent-terracotta: #C86446;
-  --accent-terracotta-dark: #A94F34;
-  --accent-olive: #4E6B5C;
-  --border-warm: #E8E0D4;
+@theme {
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Lora Variable", ui-serif, Georgia, serif;
+  --color-paper: #faf8f1;
+  --color-linen: #f1eee4;
+  --color-edge: #e4e1d5;
+  --color-line: #cecbbc;
+  --color-ink: #183c38;
+  --color-body: #344f4b;
+  --color-muted: #5f6c67;
+  --color-night: #09201e;
+  --color-pine: #20665c;
+  --color-clay: #b74c2b;
+  --color-brick: #993c21;
+  --color-peach: #fbe9dd;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-timing-function: var(--ease-out-soft);
+  --default-transition-duration: 220ms;
 }
 
-@theme inline {
-  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Lora", ui-serif, Georgia, serif;
+@layer base {
+  :where(button, a, input, select, textarea) {
+    transition:
+      color 180ms,
+      background-color 180ms,
+      border-color 180ms,
+      box-shadow 220ms,
+      scale 220ms var(--ease-out-soft);
+  }
+
+  button:enabled:active {
+    scale: 0.97;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-clay);
+    outline-offset: 3px;
+  }
+
+  :is(input, select, textarea):focus {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-clay) 14%, transparent);
+  }
+}
+
+@media (max-width: 767px) {
+  /* Keep iOS from zooming into small form fields. */
+  :is(input, select, textarea) {
+    font-size: 16px;
+  }
 }
 
 html,
 body {
-  background-color: var(--bg-paper);
-  color: var(--ink-primary);
+  background-color: var(--color-paper);
+  color: var(--color-ink);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+}
+
+html:has(.journal-dialog[open]) {
+  overflow: hidden;
+}
+
+.journal-dialog {
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  overscroll-behavior: contain;
+}
+
+.journal-dialog::backdrop {
+  background: transparent;
 }
 
 /* Hide scrollbars cleanly for horizontal tag pills */
@@ -35,19 +90,21 @@ body {
   scrollbar-width: none;
 }
 
-/* iOS safe area helpers */
+/* Keep the normal padding even when a device has no safe-area inset. */
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: calc(
+    var(--bottom-gap, 0px) + env(safe-area-inset-bottom, 0px)
+  );
 }
 .pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
 }
 
-/* Leaflet map refinements */
 /* Leaflet map refinements (fix iOS Safari whitewashed tiles caused by plus-lighter blend mode) */
 .leaflet-container {
-  font-family: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif !important;
-  background: #E5E0D5 !important;
+  font-family:
+    "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif !important;
+  background: #e5e0d5 !important;
   z-index: 1;
 }
 
@@ -68,7 +125,8 @@ body {
   flex-direction: column;
   align-items: center;
   transform: translate(-50%, -100%);
-  transition: transform 0.18s ease;
+  width: max-content;
+  transition: transform 260ms var(--ease-out-soft);
   cursor: pointer;
 }
 
@@ -82,16 +140,16 @@ body {
   width: 48px;
   height: 48px;
   border-radius: 9999px;
-  border: 3px solid #FFFFFF;
+  border: 3px solid #ffffff;
   box-shadow: 0 6px 18px rgba(31, 27, 24, 0.25);
   overflow: hidden;
-  background: #E8E0D4;
+  background: var(--color-edge);
   position: relative;
 }
 
 .pin-bubble.is-active .pin-photo-ring {
-  border-color: #C86446;
-  box-shadow: 0 8px 24px rgba(200, 100, 70, 0.4);
+  border-color: var(--color-clay);
+  box-shadow: 0 8px 24px rgba(183, 76, 43, 0.33);
 }
 
 .pin-photo-ring img {
@@ -104,9 +162,9 @@ body {
 .pin-count-badge {
   position: absolute;
   top: -4px;
-  right: -6px;
-  background: #C86446;
-  color: #FFFFFF;
+  left: calc(50% + 9px);
+  background: var(--color-clay);
+  color: #ffffff;
   font-size: 10px;
   font-weight: 700;
   min-width: 18px;
@@ -116,13 +174,13 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #FFFFFF;
+  border: 2px solid #ffffff;
 }
 
 .pin-label {
   margin-top: 3px;
-  background: rgba(31, 27, 24, 0.88);
-  color: #FAF7F2;
+  background: rgba(12, 45, 40, 0.92);
+  color: var(--color-paper);
   font-size: 11px;
   font-weight: 600;
   padding: 2px 8px;
@@ -135,65 +193,57 @@ body {
 }
 
 .pin-bubble.is-active .pin-label {
-  background: #C86446;
+  background: var(--color-clay);
 }
 
-/* Smooth GPU-accelerated motion primitives */
-@keyframes viewEnter {
+@keyframes rise {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.992);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: translateY(var(--rise-distance, 8px));
   }
 }
 
-@keyframes modalSheetUp {
+@keyframes photoIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 28px, 0) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: scale(0.985);
   }
 }
 
-@keyframes lightboxZoomIn {
+@keyframes fadeIn {
   from {
     opacity: 0;
-    transform: scale(0.94);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes fadeInBackdrop {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 
 .animate-view-enter {
-  animation: viewEnter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rise 310ms var(--ease-out-soft);
 }
 
 .animate-sheet-up {
-  animation: modalSheetUp 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --rise-distance: 24px;
+  animation: rise 340ms var(--ease-out-soft);
 }
 
 .animate-lightbox-zoom {
-  animation: lightboxZoomIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: photoIn 240ms var(--ease-out-soft);
 }
 
 .animate-backdrop {
-  animation: fadeInBackdrop 240ms ease both;
+  animation: fadeIn 190ms ease-out;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  button,
+  img {
+    scale: none !important;
+  }
+}

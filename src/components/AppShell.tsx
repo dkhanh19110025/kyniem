@@ -1,14 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  Compass,
-  Images,
-  Lock,
-  Map as MapIcon,
-  Plus,
-} from "lucide-react";
+import { Compass, Images, Lock, Map as MapIcon, Plus } from "lucide-react";
 import { MemoryProvider, useMemories } from "@/context/MemoryContext";
+import { JournalMark } from "./JournalMark";
 import { AuthScreen } from "./AuthScreen";
 import { HomeView } from "./HomeView";
 import { TravelMapView } from "./TravelMapView";
@@ -19,7 +14,8 @@ import { UploadModal } from "./UploadModal";
 type ActiveTab = "home" | "map" | "gallery";
 
 function AppShellInner() {
-  const { user, authChecked, isLoaded, signOut } = useMemories();
+  const { user, authChecked, isLoaded, loadError, refreshMemories, signOut } =
+    useMemories();
   const [activeTab, setActiveTab] = useState<ActiveTab>("home");
   const [openAlbumId, setOpenAlbumId] = useState<string | null>(null);
   const [focusedMapAlbumId, setFocusedMapAlbumId] = useState<string | null>(
@@ -31,68 +27,78 @@ function AppShellInner() {
 
   const handleOpenAlbum = (albumId: string) => {
     setOpenAlbumId(albumId);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo(0, 0);
   };
 
   const handleJumpToMap = (albumId?: string) => {
     setOpenAlbumId(null);
     setFocusedMapAlbumId(albumId || null);
     setActiveTab("map");
+    window.scrollTo(0, 0);
   };
 
   const handleTabChange = (tab: ActiveTab) => {
     setOpenAlbumId(null);
     if (tab !== "map") setFocusedMapAlbumId(null);
     setActiveTab(tab);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo(0, 0);
   };
 
-  if (!authChecked) {
-    return (
-      <div className="min-h-dvh flex flex-col items-center justify-center gap-3 bg-[#FAF7F2] text-[#6B625B]">
-        <div className="w-9 h-9 rounded-full border-2 border-[#C86446] border-t-transparent animate-spin" />
-        <p className="font-serif text-sm">Đang kiểm tra phiên đăng nhập...</p>
-      </div>
-    );
+  if (!authChecked || !user) {
+    return <AuthScreen checkingSession={!authChecked} />;
   }
 
-  if (!user) {
-    return <AuthScreen />;
+  if (loadError) {
+    return (
+      <main className="min-h-dvh grid place-content-center justify-items-center gap-5 p-6 text-center">
+        <JournalMark className="size-16" />
+        <p role="alert" className="text-body text-sm">
+          {loadError}
+        </p>
+        <button
+          type="button"
+          onClick={() => void refreshMemories()}
+          className="bg-clay text-white px-6 py-3 rounded-full cursor-pointer"
+        >
+          Thử lại
+        </button>
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          className="text-pine text-sm cursor-pointer"
+        >
+          Khóa lại
+        </button>
+      </main>
+    );
   }
 
   if (!isLoaded) {
     return (
-      <div className="min-h-dvh flex flex-col items-center justify-center gap-3 bg-[#FAF7F2] text-[#6B625B]">
-        <div className="w-9 h-9 rounded-full border-2 border-[#C86446] border-t-transparent animate-spin" />
+      <div className="min-h-dvh flex flex-col items-center justify-center gap-3 bg-paper text-muted">
+        <div className="w-9 h-9 rounded-full border-2 border-clay border-t-transparent animate-spin" />
         <p className="font-serif text-sm">Đang tải cuốn nhật ký kỷ niệm...</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-dvh bg-[#FAF7F2] text-[#1F1B18]">
+    <div className="min-h-dvh bg-paper text-ink">
       {/* Desktop Top Navigation */}
-      <nav className="hidden md:block sticky top-0 z-[500] bg-[#FAF7F2]/88 backdrop-blur-lg border-b border-[#ECE4D8]">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+      <nav className="hidden md:block sticky top-0 z-[500] bg-paper/88 backdrop-blur-lg border-b border-edge">
+        <div className="max-w-6xl mx-auto px-6 h-[72px] flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={() => handleTabChange("home")}
             className="flex items-center gap-2.5 cursor-pointer"
           >
-            <span className="w-9 h-9 rounded-xl bg-[#C86446] text-white font-serif font-bold text-lg flex items-center justify-center shadow-sm">
-              K
+            <JournalMark className="size-10" />
+            <span className="font-serif font-semibold text-xl tracking-tight">
+              Kỷ Niệm
             </span>
-            <div className="text-left">
-              <p className="font-serif font-semibold text-base leading-none text-[#1F1B18]">
-                Kỷ Niệm
-              </p>
-              <p className="text-[11px] text-[#4E6B5C] font-medium mt-0.5">
-                Đã mở khóa Face ID
-              </p>
-            </div>
           </button>
 
-          <div className="flex items-center gap-1 bg-[#F2ECE1] p-1 rounded-full">
+          <div className="flex items-center gap-1 bg-linen p-1 rounded-full">
             <DesktopNavButton
               active={activeTab === "home" && !openAlbumId}
               onClick={() => handleTabChange("home")}
@@ -116,8 +122,8 @@ function AppShellInner() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setUploadModalAlbumId(null)}
-              className="inline-flex items-center gap-1.5 bg-[#C86446] hover:bg-[#A94F34] text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-sm transition-colors cursor-pointer"
+              onClick={() => setUploadModalAlbumId(openAlbumId)}
+              className="inline-flex items-center gap-1.5 bg-clay hover:bg-brick text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-sm transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Thêm ảnh
@@ -125,7 +131,7 @@ function AppShellInner() {
             <button
               type="button"
               onClick={() => void signOut()}
-              className="p-2.5 rounded-full text-[#8A7F76] hover:text-[#1F1B18] hover:bg-[#EFE9DF] transition-colors cursor-pointer"
+              className="p-2.5 rounded-full text-muted hover:text-ink hover:bg-linen transition-colors cursor-pointer"
               title="Khóa lại"
               aria-label="Khóa lại"
             >
@@ -136,19 +142,17 @@ function AppShellInner() {
       </nav>
 
       {/* Mobile compact top account strip */}
-      <div className="md:hidden flex items-center justify-between px-4 pt-3 pt-safe">
+      <div className="md:hidden flex items-center justify-between px-4 pt-safe">
         <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-lg bg-[#C86446] text-white font-serif font-bold text-sm flex items-center justify-center">
-            K
-          </span>
-          <span className="text-[11px] font-medium text-[#4E6B5C]">
-            Không gian cá nhân
+          <JournalMark className="size-9" />
+          <span className="font-serif font-semibold text-lg tracking-tight">
+            Kỷ Niệm
           </span>
         </div>
         <button
           type="button"
           onClick={() => void signOut()}
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6B625B] hover:text-[#1F1B18] bg-[#F2ECE1] px-2.5 py-1 rounded-full cursor-pointer active:scale-95"
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-ink bg-linen px-3 py-2 rounded-full cursor-pointer active:scale-95"
         >
           <Lock className="w-3 h-3" />
           Khóa lại
@@ -161,7 +165,7 @@ function AppShellInner() {
           <div key={`album-${openAlbumId}`} className="animate-view-enter">
             <AlbumDetailView
               albumId={openAlbumId}
-              onBack={() => setOpenAlbumId(null)}
+              onBack={() => handleTabChange(activeTab)}
               onJumpToMap={handleJumpToMap}
               onAddPhotosToAlbum={(id) => setUploadModalAlbumId(id)}
             />
@@ -189,7 +193,7 @@ function AppShellInner() {
       </main>
 
       {/* Mobile Bottom Tab Bar (iPhone-first) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-[500] bg-white/94 backdrop-blur-xl border-t border-[#ECE4D8] pb-safe shadow-[0_-8px_24px_rgba(31,27,24,0.06)]">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-[500] bg-white/94 backdrop-blur-xl border-t border-edge pb-safe shadow-[0_-8px_24px_rgba(19,54,48,0.06)]">
         <div className="grid grid-cols-4 items-center h-16 px-2">
           <MobileNavButton
             active={activeTab === "home" && !openAlbumId}
@@ -214,10 +218,10 @@ function AppShellInner() {
             onClick={() => setUploadModalAlbumId(openAlbumId || null)}
             className="flex flex-col items-center justify-center gap-0.5 cursor-pointer"
           >
-            <span className="w-10 h-10 -mt-3 rounded-full bg-[#C86446] text-white flex items-center justify-center shadow-[0_6px_16px_rgba(200,100,70,0.45)] active:scale-95 transition-transform">
+            <span className="w-10 h-10 -mt-3 rounded-full bg-clay text-white flex items-center justify-center shadow-[0_6px_16px_rgba(179,73,39,0.45)] active:scale-95 transition-transform">
               <Plus className="w-5 h-5" />
             </span>
-            <span className="text-[10px] font-semibold text-[#C86446]">
+            <span className="text-[10px] font-semibold text-clay">
               Thêm ảnh
             </span>
           </button>
@@ -231,7 +235,7 @@ function AppShellInner() {
           onClose={() => setUploadModalAlbumId(undefined)}
           onSaved={(savedAlbumId) => {
             setUploadModalAlbumId(undefined);
-            setOpenAlbumId(savedAlbumId);
+            handleOpenAlbum(savedAlbumId);
           }}
         />
       )}
@@ -253,11 +257,10 @@ function DesktopNavButton({
   return (
     <button
       type="button"
+      aria-current={active ? "page" : undefined}
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-        active
-          ? "bg-white text-[#1F1B18] shadow-sm"
-          : "text-[#6B625B] hover:text-[#1F1B18]"
+      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold transition-colors cursor-pointer ${
+        active ? "bg-pine text-white shadow-sm" : "text-muted hover:text-ink"
       }`}
     >
       {icon}
@@ -280,9 +283,10 @@ function MobileNavButton({
   return (
     <button
       type="button"
+      aria-current={active ? "page" : undefined}
       onClick={onClick}
-      className={`flex flex-col items-center justify-center gap-1 py-1 cursor-pointer transition-colors ${
-        active ? "text-[#C86446]" : "text-[#8A7F76]"
+      className={`flex flex-col items-center justify-center gap-1 py-1 cursor-pointer transition-colors [&_svg]:transition-transform aria-[current=page]:[&_svg]:-translate-y-0.5 ${
+        active ? "text-pine" : "text-muted"
       }`}
     >
       {icon}

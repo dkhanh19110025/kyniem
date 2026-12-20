@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { User } from "@supabase/supabase-js";
@@ -71,6 +72,7 @@ interface MemoryContextValue {
   albums: Album[];
   photos: PhotoItem[];
   isLoaded: boolean;
+  loadError: string | null;
   allTags: { tag: string; count: number }[];
   getAlbumPhotos: (albumId: string) => PhotoItem[];
   getAlbumCover: (album: Album) => string | undefined;
@@ -97,6 +99,15 @@ interface MemoryContextValue {
 
 const MemoryContext = createContext<MemoryContextValue | null>(null);
 
+function normalizeTags(tags: string[]) {
+  if (!Array.isArray(tags)) return [];
+  return Array.from(
+    new Set(
+      tags.map((t) => t.trim().toLowerCase().replace(/^#/, "")).filter(Boolean)
+    )
+  );
+}
+
 function mapAlbumRow(row: AlbumRow): Album {
   return {
     id: row.id,
@@ -106,7 +117,7 @@ function mapAlbumRow(row: AlbumRow): Album {
     longitude: row.longitude,
     tripDate: row.trip_date,
     note: row.note || "",
-    tags: Array.isArray(row.tags) ? row.tags : [],
+    tags: normalizeTags(row.tags),
     coverPhotoId: row.cover_photo_id || undefined,
     createdAt: row.created_at,
   };
@@ -119,7 +130,7 @@ function mapPhotoRow(row: PhotoRow, signedUrl: string): PhotoItem {
     url: signedUrl,
     storagePath: row.storage_path,
     caption: row.caption || undefined,
-    tags: Array.isArray(row.tags) ? row.tags : [],
+    tags: normalizeTags(row.tags),
     exif: {
       takenAt: row.taken_at || undefined,
       camera: row.camera || undefined,
@@ -140,17 +151,15 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
   const [authChecked, setAuthChecked] = useState(false);
   const [albums, setAlbums] = useState<Album[]>([]);
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const userId = user?.id;
+  const isLoaded = Boolean(userId && loadedUserId === userId);
 
   // Listen to Supabase Auth state
   useEffect(() => {
     let mounted = true;
-    supabase.auth.getUser().then(({ data }) => {
-      if (!mounted) return;
-      setUser(data.user ?? null);
-      setAuthChecked(true);
-    });
-
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -165,21 +174,26 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const fetchAllForUser = useCallback(async (activeUser: User) => {
-    setIsLoaded(false);
+  const fetchAllForUser = useCallback(async (ownerId: string) => {
+    const id = ++requestId.current;
+    setLoadError(null);
+    setLoadedUserId(null);
     try {
       const [albumsRes, photosRes] = await Promise.all([
         supabase
           .from("albums")
           .select("*")
-          .eq("user_id", activeUser.id)
+          .eq("user_id", ownerId)
           .order("trip_date", { ascending: false }),
         supabase
           .from("photos")
           .select("*")
-          .eq("user_id", activeUser.id)
+          .eq("user_id", ownerId)
           .order("taken_at", { ascending: true }),
       ]);
+
+      if (id !== requestId.current) return;
+      if (albumsRes.error || photosRes.error) throw new Error("Fetch failed");
 
       const albumRows = (albumsRes.data || []) as AlbumRow[];
       const photoRows = (photosRes.data || []) as PhotoRow[];
@@ -192,9 +206,11 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
         const chunkSize = 100;
         for (let i = 0; i < paths.length; i += chunkSize) {
           const chunk = paths.slice(i, i + chunkSize);
-          const { data: signedList } = await supabase.storage
+          const { data: signedList, error } = await supabase.storage
             .from("memories")
             .createSignedUrls(chunk, 60 * 60 * 24);
+          if (id !== requestId.current) return;
+          if (error) throw error;
           if (signedList) {
             for (const entry of signedList) {
               if (entry.path && entry.signedUrl) {
@@ -211,75 +227,77 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
           mapPhotoRow(row, signedUrlMap.get(row.storage_path) || "")
         )
       );
-    } finally {
-      setIsLoaded(true);
+      setLoadedUserId(ownerId);
+    } catch {
+      if (id === requestId.current) {
+        setLoadError("Chưa tải được nhật ký. Hãy kiểm tra kết nối và thử lại.");
+      }
     }
   }, []);
 
+  const invalidateRequest = useCallback(() => {
+    requestId.current++;
+  }, []);
+
   useEffect(() => {
-    if (!authChecked) return;
-    if (!user) {
-      setAlbums([]);
-      setPhotos([]);
-      setIsLoaded(true);
-      return;
-    }
-    void fetchAllForUser(user);
-  }, [authChecked, user, fetchAllForUser]);
+    setAlbums([]);
+    setPhotos([]);
+    setLoadError(null);
+    setLoadedUserId(null);
+    if (userId) void fetchAllForUser(userId);
+    return invalidateRequest;
+  }, [userId, fetchAllForUser, invalidateRequest]);
 
   const refreshMemories = useCallback(async () => {
-    if (user) {
-      await fetchAllForUser(user);
+    if (userId) await fetchAllForUser(userId);
+  }, [userId, fetchAllForUser]);
+
+  // Build the album index once when photos change, including chronological order.
+  const photosByAlbum = useMemo(() => {
+    const groups = new Map<string, PhotoItem[]>();
+    for (const photo of photos) {
+      const group = groups.get(photo.albumId);
+      if (group) group.push(photo);
+      else groups.set(photo.albumId, [photo]);
     }
-  }, [user, fetchAllForUser]);
+    for (const group of groups.values()) {
+      group.sort(
+        (a, b) =>
+          Date.parse(a.exif.takenAt || a.createdAt) -
+          Date.parse(b.exif.takenAt || b.createdAt)
+      );
+    }
+    return groups;
+  }, [photos]);
 
   const getAlbumPhotos = useCallback(
-    (albumId: string) => {
-      return photos
-        .filter((p) => p.albumId === albumId)
-        .sort((a, b) => {
-          const timeA = new Date(a.exif.takenAt || a.createdAt).getTime();
-          const timeB = new Date(b.exif.takenAt || b.createdAt).getTime();
-          return timeA - timeB;
-        });
-    },
-    [photos]
+    (albumId: string) => photosByAlbum.get(albumId) ?? [],
+    [photosByAlbum]
   );
 
   const getAlbumCover = useCallback(
     (album: Album) => {
-      if (album.coverPhotoId) {
-        const found = photos.find((p) => p.id === album.coverPhotoId);
-        if (found) return found.url;
-      }
-      const first = photos.find((p) => p.albumId === album.id);
-      return first?.url;
+      const group = getAlbumPhotos(album.id);
+      return (
+        group.find((p) => p.id === album.coverPhotoId)?.url || group[0]?.url
+      );
     },
-    [photos]
+    [getAlbumPhotos]
   );
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
     for (const album of albums) {
-      for (const rawTag of album.tags) {
-        const tag = rawTag.trim().toLowerCase().replace(/^#/, "");
-        if (!tag) continue;
-        counts.set(tag, (counts.get(tag) || 0) + 1);
+      const tags = new Set(album.tags);
+      for (const photo of getAlbumPhotos(album.id)) {
+        for (const tag of photo.tags) tags.add(tag);
       }
-    }
-    for (const photo of photos) {
-      for (const rawTag of photo.tags) {
-        const tag = rawTag.trim().toLowerCase().replace(/^#/, "");
-        if (!tag) continue;
-        if (!counts.has(tag)) {
-          counts.set(tag, 1);
-        }
-      }
+      for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
     return Array.from(counts.entries())
       .map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
-  }, [albums, photos]);
+  }, [albums, getAlbumPhotos]);
 
   const uploadDraftsInternal = useCallback(
     async (
@@ -528,11 +546,14 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
       if (!user) throw new Error("Bạn cần đăng nhập để xóa album.");
 
       // Lấy toàn bộ storage_path từ DB (đảm bảo không sót ảnh nào)
-      const { data: dbPhotos } = await supabase
+      const { data: dbPhotos, error: lookupErr } = await supabase
         .from("photos")
         .select("storage_path")
         .eq("album_id", albumId)
         .eq("user_id", user.id);
+
+      if (lookupErr)
+        throw new Error("Chưa lấy được danh sách ảnh. Hãy thử xóa album sau.");
 
       const localPaths = photos
         .filter((p) => p.albumId === albumId)
@@ -546,11 +567,14 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
       const storagePaths = Array.from(new Set([...localPaths, ...dbPaths]));
 
       // 1. Gỡ cover_photo_id trước để tránh ràng buộc khóa ngoại vòng
-      await supabase
+      const { error: coverErr } = await supabase
         .from("albums")
         .update({ cover_photo_id: null })
         .eq("id", albumId)
         .eq("user_id", user.id);
+
+      if (coverErr)
+        throw new Error("Chưa gỡ được ảnh bìa. Hãy thử xóa album sau.");
 
       // 2. Xóa toàn bộ ảnh của album trong bảng photos
       const { error: photosErr } = await supabase
@@ -573,7 +597,9 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
         .eq("user_id", user.id);
 
       if (albumErr) {
-        throw new Error(`Không thể xóa album khỏi database: ${albumErr.message}`);
+        throw new Error(
+          `Không thể xóa album khỏi database: ${albumErr.message}`
+        );
       }
 
       // 4. Xóa toàn bộ file trên Storage
@@ -640,13 +666,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
   const updateAlbum = useCallback(
     async (albumId: string, input: UpdateAlbumInput) => {
       if (!user) throw new Error("Bạn cần đăng nhập để sửa chuyến đi.");
-      const normalizedTags = Array.from(
-        new Set(
-          input.tags
-            .map((t) => t.trim().toLowerCase().replace(/^#/, ""))
-            .filter(Boolean)
-        )
-      );
+      const normalizedTags = normalizeTags(input.tags);
 
       const { error } = await supabase
         .from("albums")
@@ -722,6 +742,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
         albums,
         photos,
         isLoaded,
+        loadError,
         allTags,
         getAlbumPhotos,
         getAlbumCover,

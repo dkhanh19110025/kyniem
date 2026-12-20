@@ -53,11 +53,11 @@ export function AlbumDetailView({
   if (!album) {
     return (
       <div className="py-16 text-center space-y-3">
-        <p className="text-sm text-[#6B625B]">Không tìm thấy album này.</p>
+        <p className="text-sm text-muted">Không tìm thấy album này.</p>
         <button
           type="button"
           onClick={onBack}
-          className="px-4 py-2 rounded-full bg-[#1F1B18] text-white text-xs font-semibold cursor-pointer"
+          className="px-4 py-2 rounded-full bg-ink text-white text-xs font-semibold cursor-pointer"
         >
           Quay lại
         </button>
@@ -82,7 +82,7 @@ export function AlbumDetailView({
     if (deletingAlbum) return;
     if (
       window.confirm(
-        `Bạn có chắc muốn xóa vĩnh viễn album "${album.title}" và toàn bộ ${albumPhotos.length} ảnh khỏi database?`
+        `Bạn có chắc muốn xóa vĩnh viễn album "${album.title}" và toàn bộ ${albumPhotos.length} ảnh?`
       )
     ) {
       setDeletingAlbum(true);
@@ -104,7 +104,7 @@ export function AlbumDetailView({
   return (
     <div className="space-y-6 pb-28 md:pb-12">
       {/* Hero Cover */}
-      <div className="relative rounded-[28px] overflow-hidden min-h-[260px] sm:min-h-[320px] bg-[#26211E] text-white shadow-[0_14px_40px_rgba(31,27,24,0.16)]">
+      <div className="relative rounded-[28px] overflow-hidden min-h-[260px] sm:min-h-[320px] bg-ink text-white shadow-[0_14px_40px_rgba(19,54,48,0.16)]">
         {coverUrl && (
           <img
             src={coverUrl}
@@ -112,7 +112,7 @@ export function AlbumDetailView({
             className="absolute inset-0 w-full h-full object-cover"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#161210]/90 via-[#161210]/35 to-black/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-night/90 via-night/35 to-black/30" />
 
         <div className="relative z-10 p-4 sm:p-6 min-h-[260px] sm:min-h-[320px] flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
@@ -137,11 +137,12 @@ export function AlbumDetailView({
               </button>
               <button
                 type="button"
+                aria-label="Xem bản đồ"
                 onClick={() => onJumpToMap(album.id)}
-                className="inline-flex items-center gap-1.5 bg-white/90 hover:bg-white text-[#1F1B18] text-xs font-semibold px-3.5 py-2 rounded-full transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 bg-white/90 hover:bg-white text-ink text-xs font-semibold px-3.5 py-2 rounded-full transition-colors cursor-pointer"
               >
-                <MapPin className="w-3.5 h-3.5 text-[#C86446]" />
-                Xem bản đồ
+                <MapPin className="w-3.5 h-3.5 text-clay" />
+                <span className="hidden min-[370px]:inline">Xem bản đồ</span>
               </button>
               <button
                 type="button"
@@ -189,9 +190,9 @@ export function AlbumDetailView({
       </div>
 
       {/* Ghi chú chuyến đi */}
-      <section className="bg-white border border-[#ECE4D8] rounded-[24px] p-5 shadow-[0_4px_18px_rgba(31,27,24,0.03)]">
+      <section className="bg-white border border-edge rounded-[24px] p-5 shadow-[0_4px_18px_rgba(19,54,48,0.03)]">
         <div className="flex items-center justify-between gap-2 mb-2">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#C86446]">
+          <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-clay">
             Ghi chú chuyến đi
           </h2>
           {!editingNote ? (
@@ -201,7 +202,7 @@ export function AlbumDetailView({
                 setNoteDraft(album.note);
                 setEditingNote(true);
               }}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#6B625B] hover:text-[#1F1B18] cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink cursor-pointer"
             >
               <Edit3 className="w-3.5 h-3.5" />
               Sửa
@@ -210,7 +211,7 @@ export function AlbumDetailView({
             <button
               type="button"
               onClick={handleSaveNote}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#4E6B5C] hover:text-[#2F473A] cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-pine hover:text-ink cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               Lưu ghi chú
@@ -224,10 +225,10 @@ export function AlbumDetailView({
             onChange={(e) => setNoteDraft(e.target.value)}
             rows={3}
             placeholder="Viết lại cảm xúc đáng nhớ của chuyến đi..."
-            className="w-full rounded-xl border border-[#DFD5C6] bg-[#FAF7F2] p-3 text-sm text-[#1F1B18] focus:outline-none focus:border-[#C86446]"
+            className="w-full rounded-xl border border-line bg-paper p-3 text-sm text-ink focus:outline-none focus:border-clay"
           />
         ) : (
-          <p className="font-serif text-sm sm:text-base text-[#3A332E] leading-relaxed italic">
+          <p className="font-serif text-sm sm:text-base text-body leading-relaxed italic">
             {album.note
               ? `“${album.note}”`
               : "Chưa có ghi chú nào. Bấm Sửa để viết lại vài dòng kỷ niệm."}
@@ -239,17 +240,15 @@ export function AlbumDetailView({
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="font-serif text-xl font-semibold text-[#1F1B18]">
+            <h2 className="font-serif text-lg sm:text-xl font-semibold text-ink">
               Ảnh trong chuyến đi
             </h2>
-            <p className="text-xs text-[#6B625B]">
-              Tự động sắp xếp theo thời gian chụp (EXIF)
-            </p>
+            <p className="text-xs text-muted">Theo thời gian chụp</p>
           </div>
           <button
             type="button"
             onClick={() => onAddPhotosToAlbum(album.id)}
-            className="inline-flex items-center gap-1.5 bg-[#C86446] hover:bg-[#A94F34] text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-sm transition-colors cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1.5 bg-clay hover:bg-brick text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-sm transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Thêm ảnh
@@ -257,14 +256,12 @@ export function AlbumDetailView({
         </div>
 
         {albumPhotos.length === 0 ? (
-          <div className="bg-white border border-dashed border-[#DFD5C6] rounded-3xl p-10 text-center space-y-3">
-            <p className="text-sm text-[#6B625B]">
-              Album này chưa có ảnh nào.
-            </p>
+          <div className="bg-white border border-dashed border-line rounded-3xl p-10 text-center space-y-3">
+            <p className="text-sm text-muted">Album này chưa có ảnh nào.</p>
             <button
               type="button"
               onClick={() => onAddPhotosToAlbum(album.id)}
-              className="px-4 py-2 rounded-full bg-[#C86446] text-white text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-full bg-clay text-white text-xs font-semibold cursor-pointer"
             >
               + Chọn ảnh từ thư viện
             </button>
@@ -274,10 +271,11 @@ export function AlbumDetailView({
             {albumPhotos.map((photo, index) => {
               const isCover = album.coverPhotoId === photo.id;
               return (
-                <div
+                <button
+                  type="button"
                   key={photo.id}
                   onClick={() => setLightboxIndex(index)}
-                  className="group relative aspect-[4/5] rounded-2xl overflow-hidden bg-[#EFE9DF] border border-[#ECE4D8] cursor-pointer shadow-sm"
+                  className="group text-left relative aspect-[4/5] rounded-2xl overflow-hidden bg-linen border border-edge cursor-pointer shadow-sm"
                 >
                   <img
                     src={photo.url}
@@ -287,7 +285,7 @@ export function AlbumDetailView({
                   />
 
                   {isCover && (
-                    <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 bg-[#C86446] text-white text-[10px] font-semibold px-2 py-0.5 rounded-full shadow">
+                    <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 bg-clay text-white text-[10px] font-semibold px-2 py-0.5 rounded-full shadow">
                       <Star className="w-2.5 h-2.5 fill-current" />
                       Ảnh bìa
                     </span>
@@ -313,7 +311,7 @@ export function AlbumDetailView({
                       )}
                     </div>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
