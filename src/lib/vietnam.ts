@@ -72,3 +72,25 @@ export const otherLocations: Place[] = destinations.map(
     longitude,
   })
 );
+
+export const provincePlaces = provinces.map((p) => ({
+  ...p,
+  province: p.code,
+}));
+export const mainPlaces: Place[] = [
+  ...provincePlaces,
+  ...islands,
+  ...otherLocations,
+];
+
+let wardIndex: Place[] | undefined;
+export async function loadWards(signal?: AbortSignal) {
+  if (wardIndex) return wardIndex;
+  const response = await fetch("/vietnam/wards.json", { signal });
+  if (!response.ok) throw new Error("Chưa tải được xã, phường.");
+  const data: Place[] = await response.json();
+  if (!Array.isArray(data) || data.length !== 3308)
+    throw new Error("Dữ liệu địa điểm chưa đầy đủ.");
+  wardIndex = data;
+  return data;
+}

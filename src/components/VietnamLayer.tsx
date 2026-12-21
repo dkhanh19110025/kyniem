@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type L from "leaflet";
-import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
+import type { Boundaries } from "@/lib/journey";
 import {
   islands,
   isArchipelago,
@@ -12,14 +12,13 @@ import {
 } from "@/lib/vietnam";
 
 export type MapInstance = { map: L.Map; leaflet: typeof L };
-type Boundaries = FeatureCollection<MultiPolygon | Polygon, { code: string }>;
 
 const palette = ["#7db5a1", "#e5be7e", "#a6c7a6", "#e39c79", "#96c4c9"];
 let cached: Boundaries | undefined;
 
 export function showVietnam(map: L.Map) {
   const { x, y } = map.getSize();
-  const reserve = Math.min(95, x * 0.23);
+  const reserve = Math.min(100, Math.max(77, x * 0.235));
   // Include the outer islands and leave room for labels west of the mainland.
   map.fitBounds(
     [
@@ -27,8 +26,8 @@ export function showVietnam(map: L.Map) {
       [23.46, 117.91],
     ],
     {
-      paddingTopLeft: [reserve, Math.min(y * 0.15, 68)],
-      paddingBottomRight: [15, Math.min(y * 0.15, 74)],
+      paddingTopLeft: [reserve, Math.min(y * 0.13, 50)],
+      paddingBottomRight: [10, Math.min(y * 0.16, 64)],
       animate: false,
     }
   );
@@ -38,6 +37,9 @@ type Props = MapInstance & {
   overview?: boolean;
   selected?: Place | null;
   onChoose?: (place: Place) => void;
+  onData?: (value: Boundaries) => void;
+  visited?: ReadonlySet<string>;
+  wished?: ReadonlySet<string>;
 };
 
 export function VietnamLayer({
@@ -46,6 +48,9 @@ export function VietnamLayer({
   overview,
   selected,
   onChoose,
+  onData,
+  visited,
+  wished,
 }: Props) {
   const [data, setData] = useState(cached);
   const [failed, setFailed] = useState(false);
@@ -84,6 +89,10 @@ export function VietnamLayer({
     };
   }, [map]);
 
+  useEffect(() => {
+    if (data) onData?.(data);
+  }, [data, onData]);
+
   const active = selected?.province;
   const visible = overview || (zoom >= 4 && zoom <= 11);
   useEffect(() => {
@@ -95,13 +104,20 @@ export function VietnamLayer({
         style: (feature) => {
           const p = provinceByCode.get(feature?.properties.code)!;
           const highlighted = active === p.code;
+          const seen = visited?.has(p.code);
           return {
             smoothFactor: 0.25,
-            color: highlighted ? "#ab4020" : "#28665e",
+            color: highlighted ? "#ab4020" : seen ? "#125e55" : "#5b8379",
             weight: highlighted ? 2 : overview ? 0.85 : 1.2,
             opacity: highlighted ? 1 : overview ? 0.9 : 0.68,
-            fillColor: highlighted ? "#ee8d57" : palette[p.tone],
-            fillOpacity: overview ? 1 : highlighted ? 0.23 : 0.065,
+            fillColor: highlighted
+              ? "#ee8d57"
+              : visited
+                ? seen
+                  ? "#298575"
+                  : "#fbf1d9"
+                : palette[p.tone],
+            fillOpacity: overview ? 1 : highlighted ? 0.23 : seen ? 0.2 : 0.065,
           };
         },
         onEachFeature: (feature, shape) => {
@@ -123,7 +139,7 @@ export function VietnamLayer({
     return () => {
       layer.remove();
     };
-  }, [data, map, leaflet, active, overview, onChoose, visible]);
+  }, [data, map, leaflet, active, overview, onChoose, visible, visited]);
 
   useEffect(() => {
     if (zoom < 4 && !overview) return;
@@ -136,7 +152,8 @@ export function VietnamLayer({
           radius: group ? 4 : 2.5,
           color: "white",
           weight: 1,
-          fillColor: "#14665e",
+          fillColor:
+            visited && !visited.has(place.province) ? "#688d83" : "#14665e",
           fillOpacity: 1,
           interactive: Boolean(onChoose),
           bubblingMouseEvents: false,
@@ -155,7 +172,7 @@ export function VietnamLayer({
     return () => {
       layer.remove();
     };
-  }, [map, leaflet, overview, onChoose, selected, zoom]);
+  }, [map, leaflet, overview, onChoose, selected, zoom, visited]);
 
   if (failed)
     return (
@@ -177,14 +194,26 @@ export function VietnamLayer({
         Đang tải bản đồ…
       </p>
     );
-  return <OverviewLabels map={map} size={size} onChoose={onChoose} />;
+  return (
+    <OverviewLabels
+      map={map}
+      size={size}
+      onChoose={onChoose}
+      visited={visited}
+      wished={wished}
+    />
+  );
 }
 
 function OverviewLabels({
   map,
   size,
   onChoose,
+  visited,
+  wished,
 }: {
+  visited?: ReadonlySet<string>;
+  wished?: ReadonlySet<string>;
   map: L.Map;
   size: L.Point;
   onChoose: (place: Place) => void;
@@ -199,8 +228,8 @@ function OverviewLabels({
   const north = east.filter((p) => p.labelLat > 17);
   const middle = east.filter((p) => p.labelLat <= 17 && p.labelLat > 11.55);
   const south = east.filter((p) => p.labelLat <= 11.55);
-  const spacing = width < 500 ? 22 : 25;
-  const header = height >= 500 ? 78 : 15;
+  const spacing = width < 500 ? 23 : 26;
+  const header = 20;
   const leftGap = Math.min(spacing, (height - header - 27) / (west.length - 1));
   const northEnd = project(17.15, 108.8).y - 12;
   const northGap = Math.min(spacing, (northEnd - header) / (north.length - 1));
@@ -208,10 +237,13 @@ function OverviewLabels({
     spacing,
     (project(11.55, 110).y - project(15.65, 110).y - 14) / (middle.length - 1)
   );
-  const southStart = project(7.15, 108).y + 10;
+  const southStart = Math.min(
+    project(7.15, 108).y + 10,
+    height - 14 - 2 * Math.min(spacing, height / 20)
+  );
   const southGap = Math.min(
     spacing,
-    (height - 10 - southStart) / (south.length - 1)
+    (height - 14 - southStart) / (south.length - 1)
   );
 
   const labels = ordered.map((p) => {
@@ -248,7 +280,7 @@ function OverviewLabels({
     <div className="atlas-labels" aria-label="Địa giới Việt Nam">
       <svg width={width} height={height} aria-hidden="true">
         {labels.map(({ p, pt, x, y }) => (
-          <g key={p.code}>
+          <g key={p.code} data-seen={visited?.has(p.code)}>
             <path
               d={`M${x},${y} L${x + (p.west ? 6 : -6)},${y} L${pt.x},${pt.y}`}
             />
@@ -262,6 +294,13 @@ function OverviewLabels({
           type="button"
           style={{ left: x, top: y }}
           className={p.west ? "west" : "east"}
+          data-seen={visited?.has(p.code)}
+          data-wish={wished?.has(p.code)}
+          aria-label={
+            p.name +
+            (visited?.has(p.code) ? ", đã đi" : "") +
+            (wished?.has(p.code) ? ", có nơi muốn đến" : "")
+          }
           onClick={() => onChoose({ ...p, province: p.code })}
         >
           {p.name}

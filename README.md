@@ -26,7 +26,13 @@ Dữ liệu địa giới từ [Vietnamese Provinces Database v5.2.0](https://gi
 
 Tệp `public/vietnam/provinces.geojson` dùng tọa độ WGS 84. Các đường bao được giản lược đồng thời theo cạnh chung, bổ sung các phần đảo tách rời từ dữ liệu cấp xã, kể cả Nhơn Châu. Hoàng Sa thuộc lớp Đà Nẵng và Trường Sa thuộc lớp Khánh Hòa. Đây là bản đồ tham khảo cho nhật ký hành trình. Điểm tra cứu đại diện cho địa danh, có thể chỉnh lại ghim tại nơi chụp ảnh.
 
-Tệp `public/vietnam/wards.json` chứa 3.308 xã, phường. Danh sách 13 đặc khu nằm trong `src/lib/islands.json` để có thể hiển thị ngay cả khi chưa mở tìm kiếm. Chạy `node --test tests/vietnam.test.mjs` để đối chiếu mã tỉnh, tên đặc khu và vị trí của tất cả điểm với đường bao tương ứng.
+Tệp `public/vietnam/wards.json` chứa 3.308 xã, phường. Danh sách 13 đặc khu nằm trong `src/lib/islands.json` để có thể hiển thị ngay cả khi chưa mở tìm kiếm. Dùng Node.js 22.18 trở lên và chạy `node --test tests/vietnam.test.mjs` để kiểm tra địa giới, ghim, bộ lọc, lộ trình, huy hiệu và địa điểm đã lưu.
+
+### Hộ chiếu Việt Nam
+
+Mỗi album được tính theo tọa độ ghim. Tỉnh, thành có ít nhất một album hiện màu xanh ngọc và chỉ được tính một lần trong tiến độ. Chạm tên tỉnh để xem album, ngày đi và ảnh. Lọc theo năm của chuyến đi hoặc thẻ trên album và ảnh để xem lại từng giai đoạn. Huy hiệu luôn tính trên toàn bộ nhật ký. Lộ trình nối các ghim theo thứ tự ngày đi để minh họa hành trình. Chọn **Thế giới** để xem cả chuyến đi ngoài Việt Nam.
+
+Chạm trái tim để lưu hoặc bỏ một nơi muốn đến. Ứng dụng lưu các vị trí trong danh mục công khai vào trường `vn_wishes_v1` của hồ sơ Supabase và đọc lại khi mở bản đồ. Số thứ tự tương ứng với mã tỉnh, sau đó là các danh sách đặc khu (từ 100), địa danh khác (từ 150) và xã, phường (từ 200). Khi cập nhật danh mục, giữ nguyên các vị trí cũ và chỉ thêm vào cuối mỗi danh sách trong giới hạn của nhóm. Nếu cần sắp xếp lại, hãy chuyển đổi dữ liệu đã lưu sang phiên bản mới.
 
 ## Giao diện
 

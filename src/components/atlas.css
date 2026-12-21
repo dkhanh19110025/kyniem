@@ -125,15 +125,12 @@
   box-shadow: 0 2px 12px #183c381a;
 }
 
-@container (height < 500px) {
-  .atlas-title {
-    display: none;
-  }
+@container (height < 525px) {
   .atlas-labels button {
     padding-block: 2px;
   }
   .atlas-labels {
-    font-size: min(11px, 3cqh);
+    font-size: min(11px, 3cqh, 2.9cqw);
   }
 }
 
@@ -149,6 +146,12 @@
   }
   .atlas-labels .archipelago {
     font-size: 0.95em;
+  }
+}
+
+@container (height < 335px) {
+  .atlas-labels button:not(.archipelago) {
+    padding-block: 0.5px;
   }
 }
 

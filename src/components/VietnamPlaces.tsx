@@ -4,8 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, MapPin, Search, Waves, X } from "lucide-react";
 import {
   islands,
-  otherLocations,
-  provinces,
+  mainPlaces,
+  provincePlaces,
+  loadWards,
   provinceByCode,
   searchText,
   locationTitle,
@@ -14,17 +15,14 @@ import {
 import { JournalDialog } from "./JournalDialog";
 
 const byName = (a: Place, b: Place) => a.name.localeCompare(b.name, "vi");
-const regions = provinces.map((p) => ({ ...p, province: p.code })).sort(byName);
+const regions = [...provincePlaces].sort(byName);
 const districts = [...islands].sort(byName);
-const places = [...regions, ...districts, ...otherLocations];
 
 function normalize(value: string) {
   return searchText(value)
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
-
-let wardIndex: Place[] | undefined;
 
 function Directory({
   close,
@@ -35,7 +33,7 @@ function Directory({
 }) {
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<"provinces" | "islands">("provinces");
-  const [wards, setWards] = useState(wardIndex);
+  const [wards, setWards] = useState<Place[]>();
   const [failed, setFailed] = useState(false);
   const [limit, setLimit] = useState(40);
   const term = normalize(query).replace(
@@ -44,18 +42,10 @@ function Directory({
   );
 
   useEffect(() => {
-    if (wardIndex) return;
     const controller = new AbortController();
-    fetch("/vietnam/wards.json", { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error();
-        return response.json();
-      })
-      .then((data: Place[]) => {
-        if (!controller.signal.aborted) {
-          wardIndex = data;
-          setWards(data);
-        }
+    loadWards(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setWards(data);
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
@@ -65,7 +55,7 @@ function Directory({
 
   const index = useMemo(
     () =>
-      [...places, ...(wards ?? [])].map((place) => ({
+      [...mainPlaces, ...(wards ?? [])].map((place) => ({
         place,
         title: normalize(locationTitle(place)),
         name: normalize(place.name).replace(/^(phuong |xa )/, ""),

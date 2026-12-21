@@ -8,6 +8,22 @@ import React, {
   useState,
 } from "react";
 import type L from "leaflet";
+import type { Album } from "@/types/memory";
+import {
+  createProvinceLookup,
+  filterTrips,
+  groupByProvince,
+  routeSegments,
+  tripYear,
+  type Boundaries,
+} from "@/lib/journey";
+import { useTravelWishes } from "@/lib/useTravelWishes";
+import {
+  PlaceMemories,
+  TravelPassport,
+  TravelSheet,
+  TripRows,
+} from "./TravelPassport";
 import { VietnamLayer, showVietnam, type MapInstance } from "./VietnamLayer";
 import { VietnamPlaces } from "./VietnamPlaces";
 import {
@@ -19,6 +35,9 @@ import {
 import { addMapTiles } from "@/lib/mapTiles";
 import {
   ArrowRight,
+  Route,
+  Tag,
+  ListOrdered,
   Calendar,
   Compass,
   Globe,
@@ -30,6 +49,7 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useMemories } from "@/context/MemoryContext";
 import { formatVietnameseDate } from "@/lib/exif";
 import "./atlas.css";
+import "./passport.css";
 
 interface TravelMapViewProps {
   focusedAlbumId?: string | null;
@@ -40,7 +60,8 @@ export function TravelMapView({
   focusedAlbumId,
   onOpenAlbum,
 }: TravelMapViewProps) {
-  const { albums, allTags, getAlbumCover, getAlbumPhotos } = useMemories();
+  const { user, albums, allTags, getAlbumCover, getAlbumPhotos } =
+    useMemories();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
   const [ready, setReady] = useState<MapInstance | null>(null);
@@ -59,14 +80,64 @@ export function TravelMapView({
   );
   const [activeTag, setActiveTag] = useState<string | null>(null);
 
-  const filteredAlbums = useMemo(() => {
-    if (!activeTag) return albums;
-    return albums.filter(
-      (a) =>
-        a.tags.includes(activeTag) ||
-        getAlbumPhotos(a.id).some((p) => p.tags.includes(activeTag))
-    );
-  }, [albums, activeTag, getAlbumPhotos]);
+  const [year, setYear] = useState("");
+  const [route, setRoute] = useState(false);
+  const [timeline, setTimeline] = useState(false);
+  const [pinsOnAtlas, setPinsOnAtlas] = useState(false);
+  const [boundaries, setBoundaries] = useState<Boundaries>();
+  const wishes = useTravelWishes(user);
+  const locate = useMemo(
+    () => boundaries && createProvinceLookup(boundaries),
+    [boundaries]
+  );
+  const codes = useMemo(
+    () => new Map(albums.map((a) => [a.id, locate?.(a.latitude, a.longitude)])),
+    [albums, locate]
+  );
+  const lifetime = useMemo(
+    () =>
+      new Set(
+        [...codes.values()].filter((code): code is string => Boolean(code))
+      ),
+    [codes]
+  );
+  const years = useMemo(
+    () =>
+      Array.from(new Set(albums.map(tripYear).filter(Boolean)))
+        .sort()
+        .reverse(),
+    [albums]
+  );
+  const filteredAlbums = useMemo(
+    () =>
+      filterTrips(albums, year, activeTag ?? "", (id, tag) =>
+        getAlbumPhotos(id).some((photo) => photo.tags.includes(tag))
+      ),
+    [albums, year, activeTag, getAlbumPhotos]
+  );
+  const visits = useMemo(
+    () => groupByProvince(filteredAlbums, codes),
+    [filteredAlbums, codes]
+  );
+  const visited = useMemo(() => new Set(visits.keys()), [visits]);
+  const inVietnam = view !== "world";
+  const stops = useMemo(
+    () =>
+      inVietnam
+        ? filteredAlbums.filter((a) => codes.get(a.id))
+        : filteredAlbums,
+    [codes, filteredAlbums, inVietnam]
+  );
+  const filter = [year, activeTag && "#" + activeTag]
+    .filter(Boolean)
+    .join(" · ");
+  const showRoute = route && stops.length >= 2;
+  const drawPins = (!overview || pinsOnAtlas) && !showRoute;
+  function changeFilter(nextYear = "", nextTag: string | null = null) {
+    setYear(nextYear);
+    setActiveTag(nextTag);
+    setSelectedAlbumId(null);
+  }
 
   const selectedAlbum = useMemo(
     () => filteredAlbums.find((a) => a.id === selectedAlbumId) || null,
@@ -100,6 +171,7 @@ export function TravelMapView({
       });
 
       instance = map;
+      map.createPane("journey").style.zIndex = "450";
       const focus = initialFocus.current;
       if (focus)
         map.setView([focus.latitude, focus.longitude], 10, { animate: false });
@@ -174,7 +246,11 @@ export function TravelMapView({
                 [7.14, 109.45],
                 [11.58, 117.88],
               ],
-          { padding: [32, 60], animate: false }
+          {
+            paddingTopLeft: [28, 42],
+            paddingBottomRight: [28, 154],
+            animate: false,
+          }
         );
       } else {
         if (province?.name === target.name) {
@@ -184,12 +260,21 @@ export function TravelMapView({
               [south, west],
               [north, east],
             ],
-            { padding: [30, 45], animate: false }
+            {
+              paddingTopLeft: [25, 36],
+              paddingBottomRight: [25, 154],
+              animate: false,
+            }
           );
         } else {
-          map.setView([target.latitude, target.longitude], 11, {
-            animate: false,
-          });
+          map.setView(
+            map.unproject(
+              map.project([target.latitude, target.longitude], 11).add([0, 60]),
+              11
+            ),
+            11,
+            { animate: false }
+          );
         }
       }
     },
@@ -227,13 +312,71 @@ export function TravelMapView({
     };
   }, [ready, place]);
 
+  const focusAlbum = useCallback(
+    (album: Album) => {
+      if (!ready) return;
+      setTimeline(false);
+      setView((current) => (current === "world" ? "world" : "detail"));
+      setPlace(null);
+      setSelectedAlbumId(album.id);
+      const { map } = ready;
+      map.flyTo([album.latitude, album.longitude], Math.max(map.getZoom(), 9), {
+        duration: 0.65,
+        animate: !reduced,
+      });
+    },
+    [ready, reduced]
+  );
+
+  useEffect(() => {
+    if (!ready || !showRoute) return;
+    const { map, leaflet } = ready;
+    const layer = leaflet.layerGroup().addTo(map);
+    // The route is illustrative, ordered by trip date rather than a GPS track.
+    const segments = routeSegments(stops);
+    const line = { pane: "journey", interactive: false };
+    leaflet
+      .polyline(segments, {
+        ...line,
+        color: "#fffaf0",
+        weight: 4,
+        opacity: 0.85,
+      })
+      .addTo(layer);
+    leaflet
+      .polyline(segments, {
+        ...line,
+        color: "#ab4326",
+        weight: 2,
+        dashArray: "5 5",
+      })
+      .addTo(layer);
+    stops.forEach((album, i) => {
+      const numbered = !overview && stops.length <= 30;
+      const title = `${i + 1}. ${album.title} · ${formatVietnameseDate(album.tripDate)}`;
+      const size = numbered ? 23 : 10;
+      const icon = leaflet.divIcon({
+        className: "journey-stop",
+        iconSize: [size, size],
+        html: numbered ? String(i + 1) : "",
+      });
+      leaflet
+        .marker([album.latitude, album.longitude], { icon, title, alt: title })
+        .on("click", () => focusAlbum(album))
+        .addTo(layer);
+    });
+    return () => {
+      layer.remove();
+    };
+  }, [ready, showRoute, stops, overview, focusAlbum]);
+
   // Leaflet loads asynchronously. Build pins only after the map exists.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !drawPins) return;
     const { map, leaflet } = ready;
     const layer = leaflet.layerGroup().addTo(map);
     const pins = markers.current;
-    for (const album of filteredAlbums) {
+    for (const album of stops) {
       const bubble = leaflet.DomUtil.create("div", "pin-bubble");
       const ring = leaflet.DomUtil.create("div", "pin-photo-ring", bubble);
       const cover = getAlbumCover(album);
@@ -260,15 +403,7 @@ export function TravelMapView({
         })
         .addTo(layer);
 
-      marker.on("click", () => {
-        setView("detail");
-        setPlace(null);
-        setSelectedAlbumId(album.id);
-        map.flyTo(marker.getLatLng(), Math.max(map.getZoom(), 9), {
-          duration: 0.65,
-          animate: !reduced,
-        });
-      });
+      marker.on("click", () => focusAlbum(album));
       pins.set(album.id, marker);
     }
 
@@ -276,7 +411,7 @@ export function TravelMapView({
       layer.remove();
       pins.clear();
     };
-  }, [ready, filteredAlbums, getAlbumCover, getAlbumPhotos, reduced]);
+  }, [ready, drawPins, stops, getAlbumCover, getAlbumPhotos, focusAlbum]);
 
   useEffect(() => {
     for (const [id, marker] of markers.current) {
@@ -289,7 +424,8 @@ export function TravelMapView({
   }, [
     selectedAlbumId,
     ready,
-    filteredAlbums,
+    stops,
+    drawPins,
     getAlbumCover,
     getAlbumPhotos,
     reduced,
@@ -297,13 +433,13 @@ export function TravelMapView({
 
   useEffect(() => {
     const target = albums.find((a) => a.id === focusedAlbumId);
-    if (!ready || !target) return;
-    setView("detail");
+    if (!ready || !target || !locate) return;
+    setView(locate(target.latitude, target.longitude) ? "detail" : "world");
     setPlace(null);
     ready.map.setView([target.latitude, target.longitude], 10, {
       animate: false,
     });
-  }, [focusedAlbumId, albums, ready]);
+  }, [focusedAlbumId, albums, ready, locate]);
 
   const handleFocusVietnam = () => {
     setSelectedAlbumId(null);
@@ -315,12 +451,31 @@ export function TravelMapView({
     setSelectedAlbumId(null);
     setPlace(null);
     setView("world");
-    ready?.map.setView([20, 45], 2, { animate: false });
+    if (!ready) return;
+    if (filteredAlbums.length > 1) {
+      ready.map.fitBounds(
+        filteredAlbums.map((a) => [a.latitude, a.longitude] as L.LatLngTuple),
+        { padding: [44, 70], maxZoom: 4, animate: false }
+      );
+    } else {
+      const only = filteredAlbums[0];
+      ready.map.setView(only ? [only.latitude, only.longitude] : [20, 105], 2, {
+        animate: false,
+      });
+    }
   };
 
   return (
-    <div className="relative flex flex-col h-[calc(100dvh-140px-env(safe-area-inset-bottom)-env(safe-area-inset-top))] md:h-[calc(100dvh-110px)] min-h-[450px] rounded-[26px] overflow-hidden border border-edge shadow-[0_12px_36px_rgba(19,54,48,0.08)] bg-linen">
-      <div className="flex items-center justify-between gap-1 px-2 py-2 sm:px-4 sm:py-3">
+    <div className="travel-map relative flex flex-col h-[calc(100dvh-140px-env(safe-area-inset-bottom)-env(safe-area-inset-top))] md:h-[calc(100dvh-110px)] min-h-[528px] rounded-[26px] overflow-hidden border border-edge shadow-[0_12px_36px_rgba(19,54,48,0.08)] bg-linen">
+      <TravelPassport
+        visits={visits}
+        lifetime={lifetime}
+        wishes={wishes}
+        focus={focusPlace}
+        loading={!boundaries}
+        filter={filter}
+      />
+      <div className="atlas-switch flex items-center justify-between gap-1 px-2 py-1.5 sm:px-4 sm:py-2">
         <VietnamPlaces compact onChoose={focusPlace} />
         <div className="flex items-center gap-0.5 bg-white/80 border border-edge rounded-full p-1 text-[11px] sm:text-xs font-semibold">
           <button
@@ -356,46 +511,120 @@ export function TravelMapView({
             overview={overview}
             selected={place}
             onChoose={focusPlace}
+            onData={setBoundaries}
+            visited={visited}
+            wished={wishes.codes}
           />
         )}
-        {overview && (
-          <div className="absolute top-3 inset-x-0 w-max mx-auto pointer-events-none z-[405] text-center atlas-title">
-            <h2 className="font-serif font-semibold text-ink text-[25px] sm:text-3xl">
-              Việt Nam
-            </h2>
-            <p className="text-[11px] font-medium text-pine">
-              34 tỉnh, thành · 13 đặc khu
-            </p>
-          </div>
-        )}
       </div>
-      <div className="flex items-center gap-1.5 px-3 py-2 overflow-x-auto no-scrollbar bg-paper">
-        <span className="flex items-center gap-1 text-xs font-medium text-pine shrink-0 mr-1">
-          <MapPin size={14} /> {filteredAlbums.length} ghim
-        </span>
+      <div className="atlas-tools">
+        <label className={year ? "filtered" : ""}>
+          <Calendar size={15} />
+          {year || "Mọi năm"}
+          <select
+            aria-label="Lọc theo năm"
+            value={year}
+            onChange={(e) => changeFilter(e.target.value, activeTag)}
+          >
+            <option value="">Mọi năm</option>
+            {years.map((y) => (
+              <option key={y}>{y}</option>
+            ))}
+          </select>
+        </label>
         {allTags.length > 0 && (
+          <label className={activeTag ? "filtered" : ""}>
+            <Tag size={15} />
+            <span className="truncate">
+              {activeTag ? "#" + activeTag : "Thẻ"}
+            </span>
+            <select
+              aria-label="Lọc theo thẻ"
+              value={activeTag ?? ""}
+              onChange={(e) => changeFilter(year, e.target.value || null)}
+            >
+              <option value="">Mọi thẻ</option>
+              {allTags.map(({ tag }) => (
+                <option key={tag} value={tag}>
+                  #{tag}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {overview && (
           <button
             type="button"
-            onClick={() => setActiveTag(null)}
-            className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer ${activeTag === null ? "bg-ink text-white" : "bg-linen text-body"}`}
+            aria-label="Hiện ghim ảnh"
+            aria-pressed={drawPins}
+            onClick={() => {
+              setPinsOnAtlas(!drawPins);
+              setRoute(false);
+            }}
           >
-            Tất cả
+            <Images size={16} />
+            {stops.length}
           </button>
         )}
-        {allTags.map(({ tag }) => (
-          <button
-            key={tag}
-            type="button"
-            onClick={() => {
-              setSelectedAlbumId(null);
-              setActiveTag(activeTag === tag ? null : tag);
-            }}
-            className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer ${activeTag === tag ? "bg-clay text-white" : "bg-linen text-body"}`}
-          >
-            #{tag}
-          </button>
-        ))}
+        <button
+          type="button"
+          aria-pressed={showRoute}
+          onClick={() => {
+            if (stops.length < 2) {
+              setTimeline(true);
+              return;
+            }
+            setRoute(!route);
+            setPlace(null);
+            setSelectedAlbumId(null);
+          }}
+        >
+          <Route size={16} />
+          Lộ trình
+        </button>
+        <button
+          type="button"
+          aria-label="Danh sách chuyến đi"
+          onClick={() => setTimeline(true)}
+        >
+          <ListOrdered size={18} />
+        </button>
       </div>
+      {timeline && (
+        <TravelSheet title="Lộ trình" close={() => setTimeline(false)}>
+          <p className="text-sm text-body mb-3">
+            {inVietnam ? "Việt Nam" : "Thế giới"} · {stops.length} chuyến đi
+            {filter && " · " + filter}
+          </p>
+          <p className="text-xs text-muted mb-2">
+            {stops.length < 2
+              ? "Cần ít nhất 2 chuyến đi để nối lộ trình."
+              : "Các ghim được nối theo ngày đi. Đường nối chỉ minh họa thứ tự các chuyến đi."}
+          </p>
+          {filter && (
+            <button
+              type="button"
+              className="text-sm text-clay font-semibold py-2"
+              onClick={() => changeFilter()}
+            >
+              Bỏ bộ lọc
+            </button>
+          )}
+          <TripRows albums={stops} open={onOpenAlbum} locate={focusAlbum} />
+        </TravelSheet>
+      )}
+      {place && (
+        <PlaceMemories
+          key={place.province + place.name}
+          place={place}
+          visits={visits.get(place.province) ?? []}
+          wishes={wishes}
+          filter={filter}
+          clearFilter={() => changeFilter()}
+          close={() => setPlace(null)}
+          open={onOpenAlbum}
+        />
+      )}
       {/* Bottom Sheet Preview when clicking a Pin */}
       {selectedAlbum && (
         <div
