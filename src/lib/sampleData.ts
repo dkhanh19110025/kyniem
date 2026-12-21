@@ -1,19 +1,4 @@
-import { Album, LocationPreset, PhotoItem } from "@/types/memory";
-
-export const VIETNAM_LOCATION_PRESETS: LocationPreset[] = [
-  { name: "Đà Lạt, Lâm Đồng", latitude: 11.9404, longitude: 108.4583 },
-  { name: "TP. Hồ Chí Minh", latitude: 10.7769, longitude: 106.7009 },
-  { name: "Hà Nội", latitude: 21.0285, longitude: 105.8542 },
-  { name: "Hội An, Quảng Nam", latitude: 15.8801, longitude: 108.338 },
-  { name: "Đà Nẵng", latitude: 16.0544, longitude: 108.2022 },
-  { name: "Phú Quốc, Kiên Giang", latitude: 10.2899, longitude: 103.984 },
-  { name: "Hà Giang", latitude: 22.8026, longitude: 104.9784 },
-  { name: "Sa Pa, Lào Cai", latitude: 22.3364, longitude: 103.8438 },
-  { name: "Nha Trang, Khánh Hòa", latitude: 12.2388, longitude: 109.1967 },
-  { name: "Ninh Bình", latitude: 20.2506, longitude: 105.9745 },
-  { name: "Huế, Thừa Thiên Huế", latitude: 16.4637, longitude: 107.5909 },
-  { name: "Vũng Tàu, Bà Rịa - Vũng Tàu", latitude: 10.346, longitude: 107.0843 },
-];
+import { Album, PhotoItem } from "@/types/memory";
 
 export const INITIAL_ALBUMS: Album[] = [
   {

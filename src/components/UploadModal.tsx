@@ -14,7 +14,6 @@ import {
   X,
 } from "lucide-react";
 import { UploadPhotoDraft, useMemories } from "@/context/MemoryContext";
-import { VIETNAM_LOCATION_PRESETS } from "@/lib/sampleData";
 import {
   compressImageToBlob,
   extractPhotoExif,
@@ -22,6 +21,8 @@ import {
   localDateInput,
 } from "@/lib/exif";
 import { PhotoExif } from "@/types/memory";
+import { locationTitle } from "@/lib/vietnam";
+import { VietnamPlaces } from "./VietnamPlaces";
 import { LocationPickerMap } from "./LocationPickerMap";
 
 interface PendingPhoto {
@@ -491,26 +492,13 @@ export function UploadModal({
                     placeholder="Tên địa điểm (VD: Đà Lạt, Lâm Đồng)"
                     className="w-full bg-white border border-edge rounded-xl px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:border-clay"
                   />
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                    {VIETNAM_LOCATION_PRESETS.map((preset) => (
-                      <button
-                        key={preset.name}
-                        type="button"
-                        onClick={() => {
-                          setLocationName(preset.name);
-                          setLatitude(preset.latitude);
-                          setLongitude(preset.longitude);
-                        }}
-                        className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
-                          locationName === preset.name
-                            ? "bg-ink text-white border-ink"
-                            : "bg-white text-muted border-edge hover:border-clay"
-                        }`}
-                      >
-                        {preset.name.split(",")[0]}
-                      </button>
-                    ))}
-                  </div>
+                  <VietnamPlaces
+                    onChoose={(place) => {
+                      setLocationName(locationTitle(place));
+                      setLatitude(place.latitude);
+                      setLongitude(place.longitude);
+                    }}
+                  />
 
                   <LocationPickerMap
                     latitude={latitude}

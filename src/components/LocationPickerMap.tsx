@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type L from "leaflet";
+import { VietnamLayer, type MapInstance } from "./VietnamLayer";
 import { addMapTiles } from "@/lib/mapTiles";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
@@ -17,6 +18,7 @@ export function LocationPickerMap({
   onChange,
 }: LocationPickerMapProps) {
   const reduced = useReducedMotion();
+  const [ready, setReady] = useState<MapInstance | null>(null);
   const latest = useRef({ latitude, longitude, onChange });
   useEffect(() => {
     latest.current = { latitude, longitude, onChange };
@@ -46,6 +48,7 @@ export function LocationPickerMap({
 
       const marker = leaflet
         .circleMarker([latitude, longitude], {
+          pane: "markerPane",
           radius: 9,
           color: "#FFFFFF",
           weight: 3,
@@ -61,6 +64,7 @@ export function LocationPickerMap({
         latest.current.onChange(lat, lng);
       });
 
+      setReady({ map, leaflet });
       mapRef.current = map;
       markerRef.current = marker;
 
@@ -99,6 +103,7 @@ export function LocationPickerMap({
   return (
     <div className="relative h-44 w-full rounded-2xl overflow-hidden border border-edge">
       <div ref={containerRef} className="w-full h-full" />
+      {ready && <VietnamLayer {...ready} />}
       <div className="absolute bottom-2 left-2 z-[400] bg-black/65 text-white text-[10px] px-2.5 py-1 rounded-full pointer-events-none">
         Chạm lên bản đồ để đổi vị trí ghim
       </div>

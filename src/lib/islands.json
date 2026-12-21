@@ -1,0 +1,15 @@
+[
+  {"name": "Vân Đồn", "province": "22", "latitude": 21.1, "longitude": 107.42},
+  {"name": "Cô Tô", "province": "22", "latitude": 20.98342, "longitude": 107.76281},
+  {"name": "Cát Hải", "province": "31", "latitude": 20.79519, "longitude": 107.00515},
+  {"name": "Bạch Long Vĩ", "province": "31", "latitude": 20.13458, "longitude": 107.7323},
+  {"name": "Cồn Cỏ", "province": "44", "latitude": 17.15832, "longitude": 107.33971},
+  {"name": "Hoàng Sa", "province": "48", "latitude": 16.4932, "longitude": 111.5925},
+  {"name": "Lý Sơn", "province": "51", "latitude": 15.38053, "longitude": 109.11767},
+  {"name": "Trường Sa", "province": "56", "latitude": 8.6467, "longitude": 111.9249},
+  {"name": "Phú Quý", "province": "68", "latitude": 10.52833, "longitude": 108.94267},
+  {"name": "Côn Đảo", "province": "79", "latitude": 8.70029, "longitude": 106.60624},
+  {"name": "Phú Quốc", "province": "91", "latitude": 10.22926, "longitude": 104.0143},
+  {"name": "Thổ Châu", "province": "91", "latitude": 9.30336, "longitude": 103.48877},
+  {"name": "Kiên Hải", "province": "91", "latitude": 9.80823, "longitude": 104.63693}
+]

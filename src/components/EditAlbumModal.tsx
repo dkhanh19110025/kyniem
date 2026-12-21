@@ -6,6 +6,8 @@ import { Calendar, Check, MapPin, Tag, X } from "lucide-react";
 import { localDateInput } from "@/lib/exif";
 import { Album } from "@/types/memory";
 import { UpdateAlbumInput } from "@/context/MemoryContext";
+import { locationTitle } from "@/lib/vietnam";
+import { VietnamPlaces } from "./VietnamPlaces";
 import { LocationPickerMap } from "./LocationPickerMap";
 
 interface EditAlbumModalProps {
@@ -176,6 +178,13 @@ export function EditAlbumModal({
                   {latitude.toFixed(4)}, {longitude.toFixed(4)}
                 </span>
               </div>
+              <VietnamPlaces
+                onChoose={(place) => {
+                  setLocationName(locationTitle(place));
+                  setLatitude(place.latitude);
+                  setLongitude(place.longitude);
+                }}
+              />
               <LocationPickerMap
                 latitude={latitude}
                 longitude={longitude}

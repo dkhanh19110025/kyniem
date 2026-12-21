@@ -17,14 +17,7 @@ import { useMemories } from "@/context/MemoryContext";
 import { Album } from "@/types/memory";
 import { formatVietnameseDate } from "@/lib/exif";
 import { TripCarouselWheel } from "./TripCarouselWheel";
-
-function searchText(value: string) {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/đ/g, "d");
-}
+import { searchText } from "@/lib/vietnam";
 
 interface HomeViewProps {
   onOpenAlbum: (albumId: string) => void;

@@ -1,0 +1,169 @@
+.vn-atlas {
+  container-type: size;
+  isolation: isolate;
+}
+
+.vn-atlas .leaflet-container {
+  background-color: #eaf3ee !important;
+  background-image:
+    linear-gradient(#4383780d 1px, transparent 1px),
+    linear-gradient(90deg, #4383780d 1px, transparent 1px),
+    radial-gradient(ellipse at 35% 38%, #fbfaf1, transparent 76%),
+    linear-gradient(145deg, #f3efe1, #d0e9e5) !important;
+  background-size:
+    42px 42px,
+    42px 42px,
+    cover,
+    cover !important;
+}
+
+.vn-atlas .leaflet-control-zoom {
+  border-radius: 18px;
+  border: 1px solid #29625730;
+  overflow: hidden;
+}
+
+.vn-atlas .leaflet-control-zoom a {
+  color: var(--color-ink);
+  border-color: var(--color-edge);
+  background-color: #ffffffeb;
+}
+
+.vn-atlas .pin-bubble {
+  transform: translate(-50%, -50%);
+}
+
+.vn-atlas .pin-photo-ring {
+  width: 21px;
+  height: 21px;
+  border: 2px solid white;
+  background: var(--color-clay);
+  box-shadow: 0 1px 6px #173e4166;
+}
+
+.vn-atlas .pin-count-badge,
+.vn-atlas .pin-label {
+  display: none;
+}
+
+.atlas-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 400;
+  pointer-events: none;
+  font-size: clamp(10px, 2.9cqw, 13px);
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1;
+}
+
+.atlas-labels path {
+  fill: none;
+  stroke: #214f4c;
+  stroke-width: 0.7;
+  opacity: 0.44;
+}
+
+.atlas-labels circle {
+  stroke: white;
+  stroke-width: 0.6;
+  fill: #26534e;
+}
+
+.atlas-labels button {
+  position: absolute;
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+  padding: 5px 4px;
+  border-radius: 6px;
+  text-shadow: 0 0 4px #faf8f1;
+}
+
+.atlas-labels .west {
+  transform: translate(-100%, -50%);
+}
+
+.atlas-labels .east {
+  transform: translateY(-50%);
+}
+
+.atlas-labels .east-sea {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font: italic 500 1.1em var(--font-serif);
+  color: #427975;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.atlas-labels .archipelago {
+  background: #e2f1e9e8;
+  border: 1px solid #257a701f;
+  transform: translate(-100%, -50%);
+  font: italic 600 1.05em var(--font-serif);
+  color: #12514d;
+}
+
+.atlas-labels .archipelago small {
+  display: block;
+  text-align: center;
+  font: 600 0.8em var(--font-sans);
+}
+
+.atlas-labels button:hover,
+.atlas-labels button:focus-visible {
+  color: var(--color-brick);
+  background: var(--color-paper);
+}
+
+.leaflet-tooltip.island-name {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  border: 1px solid var(--color-edge);
+  border-radius: 10px;
+  font-weight: 600;
+  box-shadow: 0 2px 12px #183c381a;
+}
+
+@container (height < 500px) {
+  .atlas-title {
+    display: none;
+  }
+  .atlas-labels button {
+    padding-block: 2px;
+  }
+  .atlas-labels {
+    font-size: min(11px, 3cqh);
+  }
+}
+
+@container (width < 345px) or (height < 370px) {
+  .atlas-labels .east-sea {
+    display: none;
+  }
+}
+
+@container (width < 345px) {
+  .atlas-labels {
+    font-size: 9.5px;
+  }
+  .atlas-labels .archipelago {
+    font-size: 0.95em;
+  }
+}
+
+@container (height < 560px) or (width >= 500px) {
+  .vn-atlas .leaflet-bottom.leaflet-right {
+    top: 4px;
+    bottom: auto;
+    right: 4px;
+  }
+  .vn-atlas .leaflet-control-zoom {
+    margin: 0;
+  }
+  .vn-atlas .leaflet-control-zoom a {
+    height: 26px;
+    width: 26px;
+    line-height: 26px;
+  }
+}

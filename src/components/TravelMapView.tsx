@@ -1,7 +1,21 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type L from "leaflet";
+import { VietnamLayer, showVietnam, type MapInstance } from "./VietnamLayer";
+import { VietnamPlaces } from "./VietnamPlaces";
+import {
+  isArchipelago,
+  locationTitle,
+  provinceByCode,
+  type Place,
+} from "@/lib/vietnam";
 import { addMapTiles } from "@/lib/mapTiles";
 import {
   ArrowRight,
@@ -15,25 +29,11 @@ import {
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useMemories } from "@/context/MemoryContext";
 import { formatVietnameseDate } from "@/lib/exif";
+import "./atlas.css";
 
 interface TravelMapViewProps {
   focusedAlbumId?: string | null;
   onOpenAlbum: (albumId: string) => void;
-}
-
-function showVietnam(map: L.Map, animate: boolean) {
-  map.fitBounds(
-    [
-      [8.4, 102],
-      [23.4, 109.5],
-    ],
-    {
-      paddingTopLeft: [24, 170],
-      paddingBottomRight: [24, 42],
-      maxZoom: 6,
-      animate,
-    }
-  );
 }
 
 export function TravelMapView({
@@ -43,9 +43,12 @@ export function TravelMapView({
   const { albums, allTags, getAlbumCover, getAlbumPhotos } = useMemories();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
-  const [ready, setReady] = useState<{ map: L.Map; leaflet: typeof L } | null>(
-    null
+  const [ready, setReady] = useState<MapInstance | null>(null);
+  const [view, setView] = useState<"atlas" | "detail" | "world">(
+    focusedAlbumId ? "detail" : "atlas"
   );
+  const [place, setPlace] = useState<Place | null>(null);
+  const overview = view === "atlas";
   const markers = useRef(new Map<string, L.Marker>());
 
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(
@@ -92,22 +95,23 @@ export function TravelMapView({
         minZoom: 2,
         maxZoom: 18,
         zoomControl: false,
-        zoomSnap: 0.5,
+        zoomSnap: 0.1,
+        zoomDelta: 0.5,
       });
 
       instance = map;
       const focus = initialFocus.current;
       if (focus)
         map.setView([focus.latitude, focus.longitude], 10, { animate: false });
-      else showVietnam(map, false);
-
-      addMapTiles(leaflet, map);
+      else showVietnam(map);
+      map.attributionControl.setPrefix(false);
 
       leaflet.control.zoom({ position: "bottomright" }).addTo(map);
 
       setReady({ map, leaflet });
 
       map.on("click", () => {
+        setPlace(null);
         setSelectedAlbumId(null);
       });
 
@@ -126,6 +130,102 @@ export function TravelMapView({
       instance?.remove();
     };
   }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const { map, leaflet } = ready;
+    if (!overview) {
+      const tiles = addMapTiles(leaflet, map);
+      return () => {
+        tiles.remove();
+      };
+    }
+    const focus = () => setView("detail");
+    const fit = () => {
+      map.off("zoomstart", focus);
+      showVietnam(map);
+      map.on("zoomstart", focus);
+    };
+    fit();
+    map.on("dragstart", focus);
+    map.on("resize", fit);
+    return () => {
+      map.off("zoomstart dragstart", focus);
+      map.off("resize", fit);
+    };
+  }, [ready, overview]);
+
+  const focusPlace = useCallback(
+    (target: Place) => {
+      if (!ready) return;
+      const province = provinceByCode.get(target.province);
+      setSelectedAlbumId(null);
+      setView("detail");
+      setPlace(target);
+      const map = ready.map;
+      if (isArchipelago(target)) {
+        map.fitBounds(
+          target.name === "Hoàng Sa"
+            ? [
+                [15.66, 111.15],
+                [17.17, 112.77],
+              ]
+            : [
+                [7.14, 109.45],
+                [11.58, 117.88],
+              ],
+          { padding: [32, 60], animate: false }
+        );
+      } else {
+        if (province?.name === target.name) {
+          const [south, west, north, east] = province.bounds;
+          map.fitBounds(
+            [
+              [south, west],
+              [north, east],
+            ],
+            { padding: [30, 45], animate: false }
+          );
+        } else {
+          map.setView([target.latitude, target.longitude], 11, {
+            animate: false,
+          });
+        }
+      }
+    },
+    [ready]
+  );
+
+  useEffect(() => {
+    if (!ready || !place) return;
+    const { map, leaflet } = ready;
+    const province = provinceByCode.get(place.province);
+    const point: L.LatLngTuple =
+      province?.name === place.name
+        ? [province.labelLat, province.labelLng]
+        : [place.latitude, place.longitude];
+    const label = document.createElement("span");
+    label.textContent = locationTitle(place);
+    const marker = leaflet
+      .circleMarker(point, {
+        radius: 5,
+        color: "white",
+        weight: 2,
+        fillColor: "#b74c2b",
+        fillOpacity: 1,
+        interactive: false,
+      })
+      .addTo(map);
+    marker.bindTooltip(label, {
+      permanent: true,
+      direction: "top",
+      className: "island-name",
+      opacity: 1,
+    });
+    return () => {
+      marker.remove();
+    };
+  }, [ready, place]);
 
   // Leaflet loads asynchronously. Build pins only after the map exists.
   useEffect(() => {
@@ -161,6 +261,8 @@ export function TravelMapView({
         .addTo(layer);
 
       marker.on("click", () => {
+        setView("detail");
+        setPlace(null);
         setSelectedAlbumId(album.id);
         map.flyTo(marker.getLatLng(), Math.max(map.getZoom(), 9), {
           duration: 0.65,
@@ -196,6 +298,8 @@ export function TravelMapView({
   useEffect(() => {
     const target = albums.find((a) => a.id === focusedAlbumId);
     if (!ready || !target) return;
+    setView("detail");
+    setPlace(null);
     ready.map.setView([target.latitude, target.longitude], 10, {
       animate: false,
     });
@@ -203,102 +307,100 @@ export function TravelMapView({
 
   const handleFocusVietnam = () => {
     setSelectedAlbumId(null);
-    if (ready) showVietnam(ready.map, !reduced);
+    setPlace(null);
+    setView("atlas");
   };
 
   const handleFocusWorld = () => {
     setSelectedAlbumId(null);
-    ready?.map.flyTo([20, 45], 2, { duration: 0.75, animate: !reduced });
+    setPlace(null);
+    setView("world");
+    ready?.map.setView([20, 45], 2, { animate: false });
   };
 
   return (
-    <div className="relative h-[calc(100dvh-140px-env(safe-area-inset-bottom)-env(safe-area-inset-top))] md:h-[calc(100dvh-110px)] min-h-[340px] rounded-[28px] overflow-hidden border border-edge shadow-[0_12px_36px_rgba(19,54,48,0.08)] bg-[#EDE8DF]">
-      {/* Map container */}
-      <div ref={mapContainerRef} className="w-full h-full" />
-
-      {/* Top overlay: Header + Tag filters + Quick view toggles */}
-      <div className="absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 z-[400] pointer-events-none flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="pointer-events-auto bg-white/92 backdrop-blur-md border border-edge rounded-2xl px-2.5 sm:px-3.5 py-2.5 shadow-sm flex items-center gap-2">
-            <MapPin className="hidden sm:block w-4 h-4 text-clay" />
-            <div>
-              <p className="text-[11px] sm:text-xs font-semibold text-ink leading-tight">
-                <span className="min-[370px]:hidden">Hành trình</span>
-                <span className="hidden min-[370px]:inline">
-                  Bản đồ hành trình
-                </span>
-              </p>
-              <p className="text-[11px] text-muted mt-0.5">
-                {filteredAlbums.length}{" "}
-                <span className="hidden min-[370px]:inline">địa điểm đã </span>
-                ghim
-              </p>
-            </div>
-          </div>
-
-          <div className="pointer-events-auto flex items-center gap-1 bg-white/92 backdrop-blur-md border border-edge rounded-full p-1 shrink-0 shadow-sm">
-            <button
-              type="button"
-              onClick={handleFocusVietnam}
-              className="flex items-center gap-1 px-2 py-2 rounded-full text-[11px] font-semibold text-ink hover:bg-linen transition-colors cursor-pointer"
-              title="Thu gọn về Việt Nam"
-            >
-              <Compass className="hidden min-[400px]:block w-3.5 h-3.5 text-clay" />
-              Việt Nam
-            </button>
-            <button
-              type="button"
-              onClick={handleFocusWorld}
-              className="flex items-center gap-1 px-2 py-2 rounded-full text-[11px] font-semibold text-muted hover:bg-linen transition-colors cursor-pointer"
-              title="Xem toàn thế giới"
-            >
-              <Globe className="hidden min-[400px]:block w-3.5 h-3.5" />
-              Thế giới
-            </button>
-          </div>
+    <div className="relative flex flex-col h-[calc(100dvh-140px-env(safe-area-inset-bottom)-env(safe-area-inset-top))] md:h-[calc(100dvh-110px)] min-h-[450px] rounded-[26px] overflow-hidden border border-edge shadow-[0_12px_36px_rgba(19,54,48,0.08)] bg-linen">
+      <div className="flex items-center justify-between gap-1 px-2 py-2 sm:px-4 sm:py-3">
+        <VietnamPlaces compact onChoose={focusPlace} />
+        <div className="flex items-center gap-0.5 bg-white/80 border border-edge rounded-full p-1 text-[11px] sm:text-xs font-semibold">
+          <button
+            type="button"
+            onClick={handleFocusVietnam}
+            aria-pressed={overview}
+            title="Toàn cảnh Việt Nam"
+            className="flex items-center gap-1 px-2 sm:px-3 py-2 rounded-full text-muted aria-pressed:bg-ink aria-pressed:text-white cursor-pointer"
+          >
+            <Compass size={14} className="hidden min-[400px]:block" />
+            Việt Nam
+          </button>
+          <button
+            type="button"
+            onClick={handleFocusWorld}
+            aria-pressed={view === "world"}
+            className="flex items-center gap-1 px-2 sm:px-3 py-2 rounded-full text-muted aria-pressed:bg-ink aria-pressed:text-white cursor-pointer"
+          >
+            <Globe size={14} className="hidden min-[400px]:block" />
+            Thế giới
+          </button>
         </div>
-
-        {/* Tag pills on map */}
-        <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      </div>
+      <div className={`relative flex-1 min-h-0 ${overview ? "vn-atlas" : ""}`}>
+        <div
+          ref={mapContainerRef}
+          aria-label="Bản đồ hành trình"
+          className="w-full h-full"
+        />
+        {ready && (
+          <VietnamLayer
+            {...ready}
+            overview={overview}
+            selected={place}
+            onChoose={focusPlace}
+          />
+        )}
+        {overview && (
+          <div className="absolute top-3 inset-x-0 w-max mx-auto pointer-events-none z-[405] text-center atlas-title">
+            <h2 className="font-serif font-semibold text-ink text-[25px] sm:text-3xl">
+              Việt Nam
+            </h2>
+            <p className="text-[11px] font-medium text-pine">
+              34 tỉnh, thành · 13 đặc khu
+            </p>
+          </div>
+        )}
+      </div>
+      <div className="flex items-center gap-1.5 px-3 py-2 overflow-x-auto no-scrollbar bg-paper">
+        <span className="flex items-center gap-1 text-xs font-medium text-pine shrink-0 mr-1">
+          <MapPin size={14} /> {filteredAlbums.length} ghim
+        </span>
+        {allTags.length > 0 && (
           <button
             type="button"
             onClick={() => setActiveTag(null)}
-            className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold shadow-sm transition-colors cursor-pointer ${
-              activeTag === null
-                ? "bg-ink text-white"
-                : "bg-white/90 text-body hover:bg-white"
-            }`}
+            className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer ${activeTag === null ? "bg-ink text-white" : "bg-linen text-body"}`}
           >
             Tất cả
           </button>
-          {allTags.map(({ tag }) => {
-            const active = activeTag === tag;
-            return (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => {
-                  setSelectedAlbumId(null);
-                  setActiveTag(active ? null : tag);
-                }}
-                className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold shadow-sm transition-colors cursor-pointer ${
-                  active
-                    ? "bg-clay text-white"
-                    : "bg-white/90 text-body hover:bg-white"
-                }`}
-              >
-                #{tag}
-              </button>
-            );
-          })}
-        </div>
+        )}
+        {allTags.map(({ tag }) => (
+          <button
+            key={tag}
+            type="button"
+            onClick={() => {
+              setSelectedAlbumId(null);
+              setActiveTag(activeTag === tag ? null : tag);
+            }}
+            className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer ${activeTag === tag ? "bg-clay text-white" : "bg-linen text-body"}`}
+          >
+            #{tag}
+          </button>
+        ))}
       </div>
-
       {/* Bottom Sheet Preview when clicking a Pin */}
       {selectedAlbum && (
         <div
           key={selectedAlbum.id}
-          className="absolute bottom-6 left-3 right-3 md:left-4 md:right-auto md:w-[390px] z-[450] bg-white/96 backdrop-blur-lg border border-edge rounded-[24px] p-3.5 shadow-[0_16px_40px_rgba(19,54,48,0.2)] animate-sheet-up"
+          className="absolute bottom-[68px] left-3 right-3 md:left-4 md:right-auto md:w-[390px] z-[450] bg-white/96 backdrop-blur-lg border border-edge rounded-[24px] p-3.5 shadow-[0_16px_40px_rgba(19,54,48,0.2)] animate-sheet-up"
         >
           <div className="flex gap-3.5">
             <div className="size-16 sm:size-24 rounded-2xl overflow-hidden bg-linen shrink-0">
