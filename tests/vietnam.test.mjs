@@ -27,7 +27,7 @@ const { features } = read("public/vietnam/provinces.geojson");
 test("each of the 34 province codes has exactly one map feature", () => {
   const codes =
     "01 04 08 11 12 14 15 19 20 22 24 25 31 33 37 38 40 42 44 46 48 51 52 56 66 68 75 79 80 82 86 91 92 96".split(
-      " "
+      " ",
     );
   assert.deepEqual(provinces.map((p) => p.code).sort(), codes);
   assert.deepEqual(features.map((f) => f.properties.code).sort(), codes);
@@ -51,7 +51,7 @@ test("all 13 special zones are attached to their provinces", () => {
       "Phú Quốc": "91",
       "Thổ Châu": "91",
       "Kiên Hải": "91",
-    }
+    },
   );
 });
 
@@ -62,19 +62,19 @@ test("all lookup points fall inside the displayed boundaries, including offshore
   assert.equal(locations.length, 3321);
   assert.equal(
     new Set(locations.map((p) => p.province + p.name)).size,
-    locations.length
+    locations.length,
   );
   for (const p of provinces) {
     locations.push(
       { ...p, province: p.code },
-      { ...p, province: p.code, longitude: p.labelLng, latitude: p.labelLat }
+      { ...p, province: p.code, longitude: p.labelLng, latitude: p.labelLat },
     );
   }
   for (const place of locations) {
     assert.equal(
       locate(place.latitude, place.longitude),
       place.province,
-      place.name
+      place.name,
     );
   }
 });
@@ -132,7 +132,7 @@ test("filter by trip year with tags from either albums or their photos before so
   const result = filterTrips(trips, "2026", "he", (id) => id === "c");
   assert.deepEqual(
     result.map((a) => a.id),
-    ["c", "a"]
+    ["c", "a"],
   );
   assert.deepEqual(routeSegments(result), [
     [
@@ -143,7 +143,7 @@ test("filter by trip year with tags from either albums or their photos before so
   assert.deepEqual(routeSegments([trips[0], trips[0]]), []);
   assert.deepEqual(
     trips.map((a) => a.id),
-    ["a", "b", "c"]
+    ["a", "b", "c"],
   );
 });
 
@@ -162,7 +162,7 @@ test("the world itinerary crosses the date line along the short path", () => {
         [6, -180],
         [7, -179],
       ],
-    ]
+    ],
   );
 });
 
@@ -173,11 +173,11 @@ test("the saved place directory retains the original v1 slots", () => {
       .digest("hex");
   assert.equal(
     identity(islands.slice(0, 13)),
-    "3278cce51a13ecf471d95e04e3f550b311a98fc44d61cda2ded65ba9300b3237"
+    "3278cce51a13ecf471d95e04e3f550b311a98fc44d61cda2ded65ba9300b3237",
   );
   assert.equal(
     identity(wards.slice(0, 3308)),
-    "ddb224c720f1341274ca6867d2c91aece477f8a448bba13c6749fd08e8c295ba"
+    "ddb224c720f1341274ca6867d2c91aece477f8a448bba13c6749fd08e8c295ba",
   );
   assert.equal(islandStart, 100);
   assert.equal(wardStart, 200);

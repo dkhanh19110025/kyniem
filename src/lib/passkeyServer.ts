@@ -56,8 +56,8 @@ export function resolveRpFromRequest(req: NextRequest): {
   const proto = protoHeader
     ? protoHeader.split(",")[0].trim()
     : hostname === "localhost" || hostname === "127.0.0.1"
-    ? "http"
-    : "https";
+      ? "http"
+      : "https";
 
   return {
     rpID: hostname,
@@ -85,7 +85,7 @@ export function signChallengeCookie(payload: ChallengePayload): string {
 
 export function verifyChallengeCookie(
   token: string | undefined,
-  expectedPurpose: "register" | "login"
+  expectedPurpose: "register" | "login",
 ): ChallengePayload | null {
   if (!token || !token.includes(".")) return null;
   const [b64, sig] = token.split(".");
@@ -103,7 +103,7 @@ export function verifyChallengeCookie(
 
   try {
     const parsed = JSON.parse(
-      Buffer.from(b64, "base64url").toString("utf-8")
+      Buffer.from(b64, "base64url").toString("utf-8"),
     ) as ChallengePayload;
     if (parsed.purpose !== expectedPurpose) return null;
     if (typeof parsed.exp !== "number" || Date.now() > parsed.exp) return null;

@@ -79,13 +79,13 @@ interface MemoryContextValue {
   createAlbumWithFiles: (
     input: CreateAlbumInput,
     drafts: UploadPhotoDraft[],
-    onProgress?: (done: number, total: number) => void
+    onProgress?: (done: number, total: number) => void,
   ) => Promise<string>;
   uploadPhotosToAlbum: (
     albumId: string,
     drafts: UploadPhotoDraft[],
     tags: string[],
-    onProgress?: (done: number, total: number) => void
+    onProgress?: (done: number, total: number) => void,
   ) => Promise<void>;
   deletePhoto: (photoId: string) => Promise<void>;
   deleteAlbum: (albumId: string) => Promise<void>;
@@ -103,8 +103,8 @@ function normalizeTags(tags: string[]) {
   if (!Array.isArray(tags)) return [];
   return Array.from(
     new Set(
-      tags.map((t) => t.trim().toLowerCase().replace(/^#/, "")).filter(Boolean)
-    )
+      tags.map((t) => t.trim().toLowerCase().replace(/^#/, "")).filter(Boolean),
+    ),
   );
 }
 
@@ -224,8 +224,8 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
       setAlbums(albumRows.map(mapAlbumRow));
       setPhotos(
         photoRows.map((row) =>
-          mapPhotoRow(row, signedUrlMap.get(row.storage_path) || "")
-        )
+          mapPhotoRow(row, signedUrlMap.get(row.storage_path) || ""),
+        ),
       );
       setLoadedUserId(ownerId);
     } catch {
@@ -264,7 +264,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
       group.sort(
         (a, b) =>
           Date.parse(a.exif.takenAt || a.createdAt) -
-          Date.parse(b.exif.takenAt || b.createdAt)
+          Date.parse(b.exif.takenAt || b.createdAt),
       );
     }
     return groups;
@@ -272,7 +272,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
 
   const getAlbumPhotos = useCallback(
     (albumId: string) => photosByAlbum.get(albumId) ?? [],
-    [photosByAlbum]
+    [photosByAlbum],
   );
 
   const getAlbumCover = useCallback(
@@ -282,7 +282,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
         group.find((p) => p.id === album.coverPhotoId)?.url || group[0]?.url
       );
     },
-    [getAlbumPhotos]
+    [getAlbumPhotos],
   );
 
   const allTags = useMemo(() => {
@@ -305,7 +305,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
       albumId: string,
       drafts: UploadPhotoDraft[],
       tags: string[],
-      onProgress?: (done: number, total: number) => void
+      onProgress?: (done: number, total: number) => void,
     ): Promise<PhotoItem[]> => {
       const insertedItems: PhotoItem[] = [];
       let done = 0;
@@ -351,7 +351,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
 
         if (insertErr || !photoRow) {
           throw new Error(
-            `Không thể lưu thông tin ảnh: ${insertErr?.message || "Unknown"}`
+            `Không thể lưu thông tin ảnh: ${insertErr?.message || "Unknown"}`,
           );
         }
 
@@ -360,7 +360,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
           .createSignedUrl(storagePath, 60 * 60 * 24);
 
         insertedItems.push(
-          mapPhotoRow(photoRow as PhotoRow, signed?.signedUrl || "")
+          mapPhotoRow(photoRow as PhotoRow, signed?.signedUrl || ""),
         );
         done += 1;
         onProgress?.(done, drafts.length);
@@ -368,14 +368,14 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
 
       return insertedItems;
     },
-    []
+    [],
   );
 
   const createAlbumWithFiles = useCallback(
     async (
       input: CreateAlbumInput,
       drafts: UploadPhotoDraft[],
-      onProgress?: (done: number, total: number) => void
+      onProgress?: (done: number, total: number) => void,
     ): Promise<string> => {
       if (!user) throw new Error("Bạn cần đăng nhập để lưu kỷ niệm.");
 
@@ -396,7 +396,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
 
       if (albumErr || !createdAlbum) {
         throw new Error(
-          `Không thể tạo album: ${albumErr?.message || "Unknown"}`
+          `Không thể tạo album: ${albumErr?.message || "Unknown"}`,
         );
       }
 
@@ -406,7 +406,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
         albumId,
         drafts,
         input.tags,
-        onProgress
+        onProgress,
       );
 
       let coverId: string | undefined;
@@ -428,7 +428,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
 
       return albumId;
     },
-    [user, uploadDraftsInternal]
+    [user, uploadDraftsInternal],
   );
 
   const uploadPhotosToAlbum = useCallback(
@@ -436,7 +436,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
       albumId: string,
       drafts: UploadPhotoDraft[],
       tags: string[],
-      onProgress?: (done: number, total: number) => void
+      onProgress?: (done: number, total: number) => void,
     ): Promise<void> => {
       if (!user) throw new Error("Bạn cần đăng nhập để thêm ảnh.");
 
@@ -445,7 +445,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
         albumId,
         drafts,
         tags,
-        onProgress
+        onProgress,
       );
 
       const targetAlbum = albums.find((a) => a.id === albumId);
@@ -467,14 +467,14 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
                   tags: mergedTags,
                   coverPhotoId: nextCoverId || undefined,
                 }
-              : a
-          )
+              : a,
+          ),
         );
       }
 
       setPhotos((prev) => [...uploadedPhotos, ...prev]);
     },
-    [user, albums, uploadDraftsInternal]
+    [user, albums, uploadDraftsInternal],
   );
 
   const deletePhoto = useCallback(
@@ -489,7 +489,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
       let replacementId: string | undefined;
       if (affectedAlbum) {
         const replacement = nextPhotos.find(
-          (p) => p.albumId === affectedAlbum.id
+          (p) => p.albumId === affectedAlbum.id,
         );
         replacementId = replacement?.id;
         const { error: coverErr } = await supabase
@@ -500,7 +500,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
 
         if (coverErr) {
           throw new Error(
-            `Không thể cập nhật ảnh bìa trước khi xóa: ${coverErr.message}`
+            `Không thể cập nhật ảnh bìa trước khi xóa: ${coverErr.message}`,
           );
         }
       }
@@ -533,12 +533,12 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
           prev.map((a) =>
             a.id === affectedAlbum.id
               ? { ...a, coverPhotoId: replacementId }
-              : a
-          )
+              : a,
+          ),
         );
       }
     },
-    [user, photos, albums]
+    [user, photos, albums],
   );
 
   const deleteAlbum = useCallback(
@@ -585,7 +585,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
 
       if (photosErr) {
         throw new Error(
-          `Không thể xóa các ảnh của album khỏi database: ${photosErr.message}`
+          `Không thể xóa các ảnh của album khỏi database: ${photosErr.message}`,
         );
       }
 
@@ -598,7 +598,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
 
       if (albumErr) {
         throw new Error(
-          `Không thể xóa album khỏi database: ${albumErr.message}`
+          `Không thể xóa album khỏi database: ${albumErr.message}`,
         );
       }
 
@@ -613,7 +613,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
           if (storageErr) {
             console.warn(
               "Không thể xóa một số file trên Storage:",
-              storageErr.message
+              storageErr.message,
             );
           }
         }
@@ -622,7 +622,7 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
       setAlbums((prev) => prev.filter((a) => a.id !== albumId));
       setPhotos((prev) => prev.filter((p) => p.albumId !== albumId));
     },
-    [user, photos]
+    [user, photos],
   );
 
   const setAlbumCover = useCallback(
@@ -638,11 +638,11 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
       }
       setAlbums((prev) =>
         prev.map((a) =>
-          a.id === albumId ? { ...a, coverPhotoId: photoId } : a
-        )
+          a.id === albumId ? { ...a, coverPhotoId: photoId } : a,
+        ),
       );
     },
-    [user]
+    [user],
   );
 
   const updateAlbumNote = useCallback(
@@ -657,10 +657,10 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
         throw new Error(`Không thể lưu ghi chú: ${error.message}`);
       }
       setAlbums((prev) =>
-        prev.map((a) => (a.id === albumId ? { ...a, note } : a))
+        prev.map((a) => (a.id === albumId ? { ...a, note } : a)),
       );
     },
-    [user]
+    [user],
   );
 
   const updateAlbum = useCallback(
@@ -699,11 +699,11 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
                 note: input.note.trim(),
                 tags: normalizedTags,
               }
-            : a
-        )
+            : a,
+        ),
       );
     },
-    [user]
+    [user],
   );
 
   const updatePhotoCaption = useCallback(
@@ -723,11 +723,11 @@ export function MemoryProvider({ children }: { children: React.ReactNode }) {
 
       setPhotos((prev) =>
         prev.map((p) =>
-          p.id === photoId ? { ...p, caption: cleanCaption || undefined } : p
-        )
+          p.id === photoId ? { ...p, caption: cleanCaption || undefined } : p,
+        ),
       );
     },
-    [user]
+    [user],
   );
 
   const signOut = useCallback(async () => {

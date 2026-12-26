@@ -14,6 +14,6 @@ export function useReducedMotion() {
   return useSyncExternalStore(
     subscribe,
     () => window.matchMedia(query).matches,
-    () => true
+    () => true,
   );
 }
